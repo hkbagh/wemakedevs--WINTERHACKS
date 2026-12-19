@@ -1,6 +1,6 @@
 # Spec: Late Pass — V1
 
-**Status:** Draft (awaiting team/human confirmation of open questions before coding)  
+**Status:** Implemented (V1 local & AWS CDK stacks built; live AWS deployment & IAM validation pending CLI run)  
 **Source:** [Late_Pass_Project_Plan_Proposal.md](../Late_Pass_Project_Plan_Proposal.md)
 
 ## Objective
@@ -16,28 +16,30 @@ Help passengers travelling on 2-leg connecting train/bus journeys identify misse
 - **F08–F09:** Digital Late Pass generation (unguessable ID, canonical integrity hash, downloadable PDF) + public QR verification webpage.
 - **F10:** WhatsApp Click-to-Chat pre-filled update with verification link.
 
-## Proposed Tech Stack
+## Tech Stack
 
-- **Frontend (`apps/web`):** React, Vite, TypeScript/JavaScript, Tailwind CSS, Lucide React, QRCode library, jsPDF, Fetch/Axios.
-- **Backend (`apps/api`):** Java 21, Spring Boot (Web, Validation, Springdoc OpenAPI), AWS SDK for Java, Maven, JUnit 5.
-- **Cloud & Background Jobs (`apps/monitor-lambda`, `infra`):** Amazon DynamoDB, AWS Lambda, Amazon EventBridge Scheduler, Amazon SNS, IAM, CloudWatch.
-- **External APIs:** Open-Meteo forecast API (`visibility`, `temperature_2m`, `relative_humidity_2m`), accessible railway API or clearly labelled demo JSON dataset.
+- **Frontend (`apps/web`):** React 19, Vite 6, TypeScript, Tailwind CSS v4, React Router, Lucide React, `qrcode`, `jspdf`.
+- **Backend (`backend`):** Java 21, Spring Boot `4.2.1` (WebMVC, Validation, Springdoc OpenAPI `3.3.0`), AWS SDK v2 (`dynamodb`, `sns`, `url-connection-client`), Maven, JUnit 5.
+- **Cloud & Background Jobs (`apps/monitor-lambda`, `infra`):** Amazon DynamoDB (4 tables), CloudFront + S3 OAC, ECS Fargate ALB, Secrets Manager, AWS Lambda (Python 3.12), Amazon EventBridge Scheduler, Amazon SNS, IAM, CloudWatch.
+- **External APIs:** Open-Meteo forecast API (`visibility`, `temperature_2m`, `relative_humidity_2m`, `weather_code`), optional live railway API with clearly labelled demo JSON dataset fallback.
 
-## Commands (Planned — To Be Configured on Implementation)
+## Commands
 
-*No build files exist yet. Exact commands will be finalized once `apps/web` and `apps/api` are bootstrapped.*
-- Frontend dev/build/test: Vite/NPM scripts in `apps/web/`
-- Backend build/test: Maven (`mvn test`, `mvn spring-boot:run`) in `apps/api/`
+- **Frontend (`apps/web/`):** `npm run dev` | `npm run typecheck` | `npm run build`
+- **Backend (`backend/`):** `./mvnw test` | `./mvnw package` | `./mvnw spring-boot:run`
+- **Lambda & CDK Tests:** `python3 -m unittest discover -s apps/monitor-lambda/tests` | `python3 -m unittest discover -s infra/tests`
+- **Local AWS DynamoDB Stack:** `docker compose -f docker-compose.aws-local.yml up --build`
+- **End-to-End Smoke Test:** `BASE_URL=http://localhost:8080 ./scripts/verify-local-e2e.sh`
 
 ## Project Structure
 
-- `documentation/` — Proposal, architecture, API contract, data model, specs, ADRs, testing & demo guide, tasks
-- `apps/web/` — React + Vite frontend
-- `apps/api/` — Spring Boot REST API (`controller`, `service`, `repository`, `dto`, `client`)
-- `apps/monitor-lambda/` — Scheduled monitoring Lambda
-- `packages/shared/` — Shared JSON fixtures and API contract types
-- `infra/` — AWS IaC definitions
-- `scripts/` — Setup, seed, and demo scripts
+- `documentation/` — Proposal, architecture, API contract, data model, specs, ADRs, CI/CD plan, testing & demo guide, tasks
+- `apps/web/` — React + Vite + TypeScript frontend
+- `backend/` — Spring Boot REST API (`domain`, `port`, `service`, `adapter`, `controller`, `config`, `dto`, `exception`)
+- `apps/monitor-lambda/` — Python 3.12 scheduled monitoring Lambda
+- `packages/shared/` — Shared JSON demo fixtures
+- `infra/` — AWS CDK v2 Python stacks (`LatePassDataStack`, `LatePassComputeStack`)
+- `scripts/` — DynamoDB table setup and E2E smoke test scripts
 
 ## Testing Strategy
 
@@ -73,8 +75,8 @@ Help passengers travelling on 2-leg connecting train/bus journeys identify misse
 - Complex multi-city / >2-leg route optimization.
 - Full user account/authentication system (guest flow is sufficient for hackathon MVP).
 
-## Open Questions
+## Resolved Decisions
 
-1. Confirm backend stack (`Java 21 + Spring Boot` per proposal vs Node.js/FastAPI) and frontend language (`TypeScript` vs `JavaScript`).
-2. Confirm persistence for Day 1 (`in-memory / local JSON / H2 / PostgreSQL` vs direct `Amazon DynamoDB`).
-3. Confirm hosting targets for public HTTPS demo access (`Vercel` for `apps/web`, `Render/Railway` or AWS for `apps/api`) so phone QR scanning works live on stage.
+1. Backend uses Java 21 + Spring Boot `4.2.1` in `backend/`; frontend uses React 19 + Vite + TypeScript + Tailwind CSS v4 in `apps/web/`.
+2. Persistence supports `memory` mode locally and `dynamodb` mode (`LatePassJourneys`, `LatePassJourneyUpdates`, `LatePassPasses`, `LatePassNotificationState`) for AWS/Docker.
+3. Public HTTPS hosting is defined in `infra/` via CloudFront + S3 OAC (frontend) + ECS Fargate ALB (`/api/*`, `/health`) so phone QR scanning works over HTTPS.

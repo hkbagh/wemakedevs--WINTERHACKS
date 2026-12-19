@@ -1,0 +1,107 @@
+# CI/CD Pipeline Plan & Implementation Steps — Late Pass
+
+**Target Platform:** GitHub Actions + AWS OIDC + AWS CDK v2 (`infra/`)  
+**Branch Strategy:** Trunk-based (`master` deployable; feature PRs run full CI before merge)
+
+---
+
+## 1. Pipeline Architecture
+
+```mermaid
+flowchart LR
+    PR[Pull Request / Push] --> CI[CI Quality Gates]
+    CI --> WEB[web-ci: typecheck, build, npm audit]
+    CI --> API[backend-ci: Maven test, JAR package, Docker build]
+    CI --> AWS[lambda-infra-ci: Python tests, cdk synth --strict]
+
+    WEB & API & AWS --> MERGE[Merge to master]
+    MERGE --> DEV[Deploy dev via AWS OIDC]
+    DEV --> SMOKE[Live HTTPS smoke test]
+    SMOKE --> GATE{Manual approval in prod environment}
+    GATE --> PROD[Deploy prod via AWS OIDC]
+    PROD --> PRODSMOKE[Prod /health + /verify smoke check]
+```
+
+### Design Principles
+- **Keyless AWS Authentication:** Use **GitHub OIDC** (`aws-actions/configure-aws-credentials`) to assume a dedicated IAM deployment role—never store static `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` secrets in GitHub.
+- **No Dev Shortcuts in Prod:** Never pass `--hotswap` or `--express` to `cdk deploy` in CI/CD pipelines.
+- **Stateful Isolation:** `LatePassDataStack-prod` keeps `termination_protection=True` and `RemovalPolicy.RETAIN`; always run `cdk diff` before `cdk deploy`.
+- **Supply-Chain & IAM Checks:** Run `npm audit --audit-level=high`, strict TypeScript checking, JUnit 5 tests, and validate synthesized IAM policies with AWS IAM Access Analyzer (`validate-policy`) / `cdk-nag`.
+
+---
+
+## 2. Pipeline Stages & Jobs
+
+### Stage A — Continuous Integration (Pull Requests & `master`)
+
+| Job | Working Directory | Commands | Failure Gate |
+|---|---|---|---|
+| `web-ci` | `apps/web` | `npm ci`, `npm run typecheck`, `npm run build`, `npm audit --audit-level=high` | Any TS error, bundle failure, or unaddressed high/critical vuln |
+| `backend-ci` | `backend` | `./mvnw test`, `./mvnw package -DskipTests`, `docker build -t latepass-backend:ci .` | Any JUnit/MockMvc failure or broken container build |
+| `lambda-infra-ci` | `apps/monitor-lambda`, `infra` | `python3 -m unittest` (Lambda & Infra), `pip install -r infra/requirements.txt`, `cdk synth --strict` | Any failing test or CDK synth error |
+
+### Stage B — Continuous Deployment (`dev` on `master`, `prod` on Approval)
+
+1. **Checkout & Frontend Build:** Build `apps/web/dist` (`npm ci && npm run build`) so CDK `BucketDeployment` uploads fresh assets to S3.
+2. **Assume AWS Role via OIDC:** `aws-actions/configure-aws-credentials` with `role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}` and `aws-region: ap-south-1`.
+3. **Bootstrap Check & Synth / Diff:** Run `cdk synth --strict -c env=<env>` and `cdk diff -c env=<env>`.
+4. **IAM Policy Validation Gate:** Extract synthesized IAM policy documents from `infra/cdk.out/*.template.json` and run `aws accessanalyzer validate-policy` on custom statements before deploy.
+5. **Deploy Stacks:**
+   - `cdk deploy LatePassDataStack-<env> --require-approval never`
+   - `cdk deploy LatePassComputeStack-<env> --require-approval never`
+6. **Post-Deploy HTTPS Smoke Check:**
+   - Read `PublicHttpsUrl` stack output from CloudFormation.
+   - Verify `GET <PublicHttpsUrl>/health` returns HTTP `200` with `"status":"UP"`.
+   - Run `BASE_URL=<PublicHttpsUrl> ./scripts/verify-local-e2e.sh` (against `dev`) or read-only `/health` + `/api/passes/verify/LP-nonexistent` check (against `prod`).
+
+---
+
+## 3. Step-by-Step Setup Instructions
+
+### Step 1: Create the GitHub OIDC Identity Provider in AWS IAM
+1. Open **AWS IAM → Identity providers → Add provider** (or run via AWS CLI):
+   - **Provider type:** OpenID Connect
+   - **Provider URL:** `https://token.actions.githubusercontent.com`
+   - **Audience:** `sts.amazonaws.com`
+
+### Step 2: Create the Least-Privilege CDK Deployment Role
+1. Create an IAM role (e.g. `LatePassGitHubDeployRole`) trusting `token.actions.githubusercontent.com` with a `StringLike` condition scoped strictly to this repository:
+   ```json
+   "Condition": {
+     "StringEquals": {
+       "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+     },
+     "StringLike": {
+       "token.actions.githubusercontent.com:sub": "repo:hkbagh/wemakedevs--WINTERHACKS:ref:refs/heads/master"
+     }
+   }
+   ```
+   *(Scope `sub` further to `environment:dev` / `environment:prod` if using GitHub Environments for deployment jobs.)*
+2. Attach permissions required for CDK bootstrap role assumption (`sts:AssumeRole` scoped to `arn:aws:iam::<ACCOUNT_ID>:role/cdk-*`) and CloudFormation read/describe for stack outputs. Validate the custom trust/permissions policy with `aws accessanalyzer validate-policy`.
+
+### Step 3: Bootstrap AWS CDK (Once per Account/Region)
+```bash
+cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1 \
+  --trust <ACCOUNT_ID> \
+  --cloudformation-execution-policies arn:aws:iam::aws:policy/AdministratorAccess
+```
+*(In production accounts, replace the execution policy with a scoped permissions boundary via `--custom-permissions-boundary`.)*
+
+### Step 4: Configure GitHub Repository Settings
+1. **Environments (`Settings → Environments`):**
+   - Create `dev` (auto-deploys from `master`).
+   - Create `prod` and enable **Required reviewers** (at least 1 maintainer approval before deployment runs).
+2. **Environment Variables (`AWS_DEPLOY_ROLE_ARN`, `AWS_REGION=ap-south-1`)** per environment.
+3. **Branch Protection (`Settings → Branches` on `master`):**
+   - Require pull requests before merging.
+   - Require status checks `web-ci`, `backend-ci`, and `lambda-infra-ci` to pass before merging.
+
+### Step 5: Add GitHub Actions Workflows
+Create two workflow files under `.github/workflows/`:
+1. `.github/workflows/ci.yml` — runs `web-ci`, `backend-ci`, and `lambda-infra-ci` on `pull_request` and `push` to `master`, using `actions/setup-node@v4` (cache `npm`), `actions/setup-java@v4` (`temurin` `21`, cache `maven`), and `actions/setup-python@v5` (`3.12`).
+2. `.github/workflows/deploy.yml` — triggered after `ci.yml` succeeds on `master` (or via `workflow_dispatch`), deploying `dev` first, running the smoke check, and gating `prod` behind GitHub Environment approval.
+
+### Step 6: Verification, Drift & Rollback Procedure
+- **Weekly / Pre-release drift check:** Run `cdk drift LatePassDataStack-prod --fail` and `cdk drift LatePassComputeStack-prod --fail`.
+- **Failed deployment recovery:** Inspect the first `_FAILED` CloudFormation event (`aws cloudformation describe-events --stack-name <STACK> --filters FailedEvents=true`) and fix forward or run `cdk rollback <STACK>` (note: never change stateful DynamoDB logical construct IDs without `cdk refactor`).
+- **Notification verification:** Subscribe a test email/endpoint to the SNS `LatePassAlertsTopic` output ARN and verify a simulated fog transition delivers one alert without duplicate alerts on subsequent scheduled runs.

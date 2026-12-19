@@ -10,6 +10,7 @@ Central directory for Late Pass architecture, specifications, decisions, API con
 - [Contracts & Fixtures](./contracts/fixtures) — Shared contract specs and sample JSON fixtures
 - [Data Model](./data-model.md) — DynamoDB table schemas (`Journeys`, `JourneyUpdates`, `LatePasses`, `NotificationState`) and SHA-256 canonical hashing
 - [Testing & Demo Guide](./testing-and-demo.md) — Automated test matrix and stage demo script (`Sambalpur → Delhi → Jaipur`)
+- [CI/CD Pipeline Plan](./cicd-pipeline-plan.md) — GitHub Actions CI gates, AWS OIDC setup, CDK deployment flow, and rollback steps
 
 ## Specifications (`spec/`)
 - [Capability Map](./spec/capability-map.md) — Module decomposition and dependency build order

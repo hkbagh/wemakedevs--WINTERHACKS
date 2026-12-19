@@ -19,46 +19,44 @@ Late Pass is a travel-disruption assistant built to prevent missed train or bus 
 
 ```mermaid
 flowchart TD
-    U[Passenger / Judge] --> FE[apps/web: React + Vite]
-    FE --> API[apps/api: Spring Boot REST API]
+    U[Passenger / Judge] --> CF[CloudFront HTTPS + S3 OAC]
+    CF --> FE[apps/web: React 19 + Vite + Tailwind v4]
+    CF -->|/api/* & /health| API[backend: Spring Boot 4.2.1 on ECS Fargate]
 
     API --> RAIL[Railway Data Provider / Sample Fallback]
     API --> WX[Open-Meteo Weather API]
     API --> ALT[Alternative Service Dataset]
     API --> RISK[Connection Risk Engine]
 
-    RISK --> DB[(Amazon DynamoDB)]
-    API --> PASS[Late Pass Generator + Hash/Sign]
+    RISK --> DB[(Amazon DynamoDB: 4 Tables)]
+    API --> PASS[Late Pass Generator + HMAC-SHA256]
     PASS --> DB
-    PASS --> QR[QR Code + jsPDF]
+    FE --> QR[QR Code + jsPDF + WhatsApp]
 
-    QR --> VERIFY[Public Verification Page]
-    VERIFY --> API
+    QR --> VERIFY[Public /verify/:passId Page]
+    VERIFY --> CF
 
-    EB[EventBridge Scheduler] --> L[apps/monitor-lambda: AWS Lambda]
-    L --> RAIL
-    L --> WX
-    L --> RISK
-    L --> DB
-    L --> SNS[Amazon SNS Notifications]
+    EB[EventBridge Scheduler] --> L[apps/monitor-lambda: Python 3.12]
+    L --> API
+    L -. fallback .-> DB
+    API --> SNS[Amazon SNS Notifications]
+    L -. fallback .-> SNS
     SNS --> USER[Passenger Email / SMS]
-
-    FE --> WA[WhatsApp Click-to-Chat]
 ```
 
 ---
 
 ## 3. Repository Layout Mapping
 
-| Directory | Role | Planned Stack |
+| Directory | Role | Stack |
 |---|---|---|
-| `apps/web/` | Passenger UI, journey planner, risk dashboard, fog simulation controls, PDF/QR preview, public `/verify/:passId` page | React, Vite, JS/TS, Tailwind CSS, Lucide React, QRCode, jsPDF |
-| `apps/api/` | User-facing REST API, validation, risk engine, external data integration + fallback, pass generation & verification | Java 21, Spring Boot (Web, Validation, Springdoc OpenAPI), AWS SDK |
-| `apps/monitor-lambda/` | Scheduled background monitoring & alert state-transition checks | AWS Lambda triggered by EventBridge Scheduler |
-| `packages/shared/` | Shared API DTO examples, error codes, and prepared sample JSON datasets (trains, alternatives, demo scenarios) | JSON / OpenAPI / shared schema definitions |
-| `infra/` | Infrastructure definitions for DynamoDB tables, EventBridge schedules, Lambda, SNS topics, and least-privilege IAM roles | AWS CDK / CloudFormation / Terraform (TBD) |
-| `scripts/` | Local dev helpers, sample-data seeders, and demo verification scripts | Shell / CLI scripts |
-| `documentation/` | Proposal, architecture, API contracts, data model, specs, ADRs, testing & demo guides, and task tracking | Markdown |
+| `apps/web/` | Passenger UI, journey planner with live margin preview, risk dashboard + connection timeline, fog simulation presets, PDF/QR modal, public `/verify/:passId` | React 19, Vite 6, TypeScript, Tailwind CSS v4, Lucide React, `qrcode`, `jspdf` |
+| `backend/` | Hexagonal Spring Boot REST API (`domain`, `port`, `service`, `adapter`, `controller`), validation, risk engine, Open-Meteo integration, pass generation & verification, `/health` | Java 21, Spring Boot `4.2.1`, Springdoc OpenAPI `3.3.0`, AWS SDK v2 (`dynamodb`, `sns`), Maven, JUnit 5 |
+| `apps/monitor-lambda/` | Scheduled background monitoring Event Function invoking `/api/internal/monitor/run` (with direct DynamoDB/SNS fallback) | Python 3.12, AWS Lambda, EventBridge Scheduler |
+| `packages/shared/` | Shared API demo fixtures (e.g., `sambalpur-delhi-jaipur.json`) | JSON |
+| `infra/` | AWS CDK v2 Python stacks (`LatePassDataStack` + `LatePassComputeStack`) for DynamoDB, CloudFront + S3, ECS Fargate ALB, Secrets Manager, Lambda, EventBridge Scheduler, SNS, and CloudWatch alarms | Python 3.12, AWS CDK v2 |
+| `scripts/` | DynamoDB table bootstrap (`create-dynamodb-tables.sh`) and end-to-end smoke test (`verify-local-e2e.sh`) | Bash |
+| `documentation/` | Proposal, architecture, API contracts, data model, specs, ADRs, CI/CD plan, testing & demo guides, and task tracking | Markdown |
 
 ---
 

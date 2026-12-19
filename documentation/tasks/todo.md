@@ -26,8 +26,11 @@ Tracking discrete tasks mapped to [capability-map.md](../spec/capability-map.md)
 - [x] Create `backend/Dockerfile` (multi-stage non-root + `/health` check)
 - [x] Define `LatePassDataStack` & `LatePassComputeStack` in `infra/` (CDK v2 Python) + scripts in `scripts/`
 
-## 4. Frontend & Cloud Hosting (`apps/web/`, `infra/`)
+## 4. Frontend, UI/UX & Cloud Hosting (`apps/web/`, `infra/`)
 - [x] Build React + Vite frontend under `apps/web/` (Planner, Risk Dashboard, Fog Toggle, Alternatives, PDF/QR Modal, WhatsApp Share, `/verify/:passId`)
+- [x] Upgrade UI/UX (live transfer margin preview, `ConnectionTimeline`, fog severity presets, optional alert chime, recent journeys history, mobile cards, accessibility focus/keyboard polish)
 - [x] Add CloudFront + S3 OAC HTTPS distribution & local `docker-compose.aws-local.yml`
+- [x] Document CI/CD pipeline architecture and GitHub Actions + AWS OIDC setup steps (`documentation/cicd-pipeline-plan.md`)
+- [ ] Configure `.github/workflows/` CI/CD files and AWS OIDC role per `documentation/cicd-pipeline-plan.md`
 - [ ] Run `cdk synth --strict`, validate synthesized IAM policies with Access Analyzer, and deploy stacks to AWS
 - [ ] Run live end-to-end demo rehearsal against deployed HTTPS endpoint and phone QR scan
