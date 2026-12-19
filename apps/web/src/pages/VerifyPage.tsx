@@ -6,7 +6,7 @@ import { formatTime } from '../lib/format';
 import type { VerifyPassResponse } from '../types/api';
 
 export function VerifyPage() {
-  const { passId } = useParams<{ passId: string }>();
+  const { passId } = useParams<{ passId?: string }>();
   const navigate = useNavigate();
   const [lookupId, setLookupId] = useState(passId ?? '');
   const [result, setResult] = useState<VerifyPassResponse | null>(null);
@@ -15,6 +15,8 @@ export function VerifyPage() {
 
   useEffect(() => {
     if (!passId) {
+      setResult(null);
+      setError(null);
       setLoading(false);
       return;
     }
@@ -36,29 +38,36 @@ export function VerifyPage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-bold tracking-tight text-slate-900">Verify Late Pass Record</h1>
+    <main id="main-content" className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+      <h1 className="text-balance text-2xl font-bold tracking-tight text-slate-900">Verify Late Pass Record</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Checks whether a Late Pass ID exists in Late Pass storage and passes its integrity check.
+        Checks whether a Late Pass ID exists in Late Pass records and passes its HMAC integrity verification.
       </p>
 
-      <form onSubmit={handleLookup} className="mt-5 flex gap-2">
+      <form onSubmit={handleLookup} className="mt-5 flex flex-col gap-2 sm:flex-row">
+        <label htmlFor="pass-id-input" className="sr-only">
+          Late Pass ID
+        </label>
         <input
+          id="pass-id-input"
+          name="passId"
+          autoComplete="off"
+          spellCheck={false}
           value={lookupId}
           onChange={(e) => setLookupId(e.target.value)}
-          placeholder="Enter Pass ID (e.g. LP-...)"
-          className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm focus:border-slate-900 focus:outline-none"
+          placeholder="Enter Pass ID (e.g. LP-8f3a91c2…)…"
+          className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900"
         />
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
         >
           <Search className="h-4 w-4" aria-hidden="true" />
           Verify
         </button>
       </form>
 
-      {loading ? <p className="mt-6 text-sm text-slate-500">Checking stored Late Pass record...</p> : null}
+      {loading ? <p className="mt-6 text-sm text-slate-500">Checking stored Late Pass record…</p> : null}
 
       {error ? (
         <div role="alert" className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
@@ -66,8 +75,14 @@ export function VerifyPage() {
         </div>
       ) : null}
 
+      {!passId && !loading ? (
+        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
+          Scan a Late Pass QR code with a phone camera or paste a Pass ID above to verify its stored record.
+        </div>
+      ) : null}
+
       {result && !loading ? (
-        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <section aria-live="polite" className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
           <div className="flex items-start gap-3">
             {result.verificationStatus === 'VERIFIED_BY_LATE_PASS' ? (
               <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-teal-700" aria-hidden="true" />
@@ -109,7 +124,7 @@ export function VerifyPage() {
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-slate-500">Route</dt>
-                <dd className="font-medium text-slate-900">
+                <dd className="text-right font-medium text-slate-900">
                   {result.pass.origin} → {result.pass.transferStation} → {result.pass.destination}
                 </dd>
               </div>
@@ -119,17 +134,19 @@ export function VerifyPage() {
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-slate-500">Reported delay</dt>
-                <dd className="font-mono font-semibold text-rose-700">{result.pass.reportedDelayMinutes} min</dd>
+                <dd className="font-mono font-semibold tabular-nums text-rose-700">
+                  {result.pass.reportedDelayMinutes} min
+                </dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-slate-500">Data source</dt>
-                <dd className="text-slate-800">
+                <dd className="text-right text-slate-800">
                   {result.pass.source} ({result.pass.sourceType})
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-slate-500">Generated at</dt>
-                <dd className="font-mono text-xs text-slate-700">{formatTime(result.pass.generatedAt)}</dd>
+                <dd className="font-mono text-xs tabular-nums text-slate-700">{formatTime(result.pass.generatedAt)}</dd>
               </div>
             </dl>
           ) : null}
@@ -138,12 +155,17 @@ export function VerifyPage() {
             {result.disclaimer}
           </div>
 
-          <p className="mt-3 font-mono text-[11px] text-slate-400">Checked at {formatTime(result.checkedAt)}</p>
+          <p className="mt-3 font-mono text-[11px] tabular-nums text-slate-400">
+            Checked at {formatTime(result.checkedAt)}
+          </p>
         </section>
       ) : null}
 
       <div className="mt-6">
-        <Link to="/" className="text-sm font-medium text-slate-700 underline underline-offset-2 hover:text-slate-900">
+        <Link
+          to="/"
+          className="rounded text-sm font-medium text-slate-700 underline underline-offset-2 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+        >
           Plan a connecting journey
         </Link>
       </div>

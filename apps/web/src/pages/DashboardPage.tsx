@@ -7,6 +7,8 @@ import {
   FileCheck2,
   RefreshCw,
   TrainFront,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   generateLatePass,
@@ -16,6 +18,9 @@ import {
   getJourneyRisk,
   toggleFogSimulation,
 } from '../lib/api';
+import { formatClockOnly, formatTime } from '../lib/format';
+import { saveRecentJourney } from '../lib/recentJourneys';
+import { playAlertChime } from '../lib/sound';
 import type {
   AlternativesResponse,
   JourneyHistoryResponse,
@@ -23,9 +28,15 @@ import type {
   PassResponse,
   RiskResponse,
 } from '../types/api';
-import { formatClockOnly, formatTime } from '../lib/format';
-import { RiskBadge } from '../components/RiskBadge';
+import { ConnectionTimeline } from '../components/ConnectionTimeline';
 import { PassModal } from '../components/PassModal';
+import { RiskBadge } from '../components/RiskBadge';
+
+const FOG_PRESETS = [
+  { label: 'Light mist (+25m / 300m)', delayMinutes: 25, visibilityMeters: 300 },
+  { label: 'Dense fog (+75m / 45m)', delayMinutes: 75, visibilityMeters: 45 },
+  { label: 'Whiteout (+110m / 15m)', delayMinutes: 110, visibilityMeters: 15 },
+];
 
 export function DashboardPage() {
   const { id } = useParams<{ id: string }>();
@@ -37,6 +48,8 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [busySim, setBusySim] = useState(false);
   const [busyPass, setBusyPass] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [announcement, setAnnouncement] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = useCallback(async (journeyId: string) => {
@@ -52,6 +65,13 @@ export function DashboardPage() {
       setRisk(r);
       setAlternatives(a);
       setHistory(h);
+      saveRecentJourney({
+        journeyId: j.journeyId,
+        route: `${j.origin} → ${j.transferStation} → ${j.destination}`,
+        serviceNumber: j.firstLeg.serviceNumber,
+        status: r.status,
+        updatedAt: j.updatedAt,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load journey dashboard.');
     } finally {
@@ -65,7 +85,7 @@ export function DashboardPage() {
     }
   }, [id, loadAll]);
 
-  async function handleToggleFog(enabled: boolean) {
+  async function handleToggleFog(enabled: boolean, delayMinutes = 75, visibilityMeters = 45) {
     if (!id) return;
     setBusySim(true);
     setError(null);
@@ -73,10 +93,18 @@ export function DashboardPage() {
       const simRes = await toggleFogSimulation({
         journeyId: id,
         enabled,
-        visibilityMeters: enabled ? 45 : undefined,
-        simulatedDelayMinutes: enabled ? 75 : undefined,
+        visibilityMeters: enabled ? visibilityMeters : undefined,
+        simulatedDelayMinutes: enabled ? delayMinutes : undefined,
       });
       setRisk(simRes.risk);
+      if (enabled && soundEnabled && (simRes.risk.status === 'HIGH_RISK' || simRes.risk.status === 'MISSED')) {
+        playAlertChime();
+      }
+      setAnnouncement(
+        enabled
+          ? `Fog simulation enabled. Connection status is now ${simRes.risk.status}.`
+          : `Fog simulation disabled. Connection status restored to ${simRes.risk.status}.`
+      );
       const [j, a, h] = await Promise.all([
         getJourney(id),
         getJourneyAlternatives(id),
@@ -85,6 +113,13 @@ export function DashboardPage() {
       setJourney(j);
       setAlternatives(a);
       setHistory(h);
+      saveRecentJourney({
+        journeyId: j.journeyId,
+        route: `${j.origin} → ${j.transferStation} → ${j.destination}`,
+        serviceNumber: j.firstLeg.serviceNumber,
+        status: simRes.risk.status,
+        updatedAt: j.updatedAt,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update fog simulation.');
     } finally {
@@ -100,6 +135,7 @@ export function DashboardPage() {
       const reason = risk?.simulation ? 'Dense winter fog (simulation)' : risk?.train.reason;
       const created = await generateLatePass(id, reason);
       setPassData(created);
+      setAnnouncement(`Generated Late Pass ${created.pass.passId}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to issue Late Pass.');
     } finally {
@@ -109,20 +145,20 @@ export function DashboardPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
-        <p className="text-sm text-slate-600">Loading journey status and risk calculation...</p>
+      <main id="main-content" className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+        <p className="text-sm text-slate-600">Loading journey status and risk calculation…</p>
       </main>
     );
   }
 
   if (!journey || !risk) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+      <main id="main-content" className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-rose-900">
           <p className="font-semibold">Journey not available</p>
           <p className="mt-1 text-sm">{error ?? 'Check the journey ID and try again.'}</p>
           <Link to="/" className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium underline">
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to planner
           </Link>
         </div>
@@ -130,47 +166,94 @@ export function DashboardPage() {
     );
   }
 
+  const atRisk = risk.status === 'HIGH_RISK' || risk.status === 'MISSED' || risk.status === 'WARNING';
+
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link to="/" className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900">
+    <main id="main-content" className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+      <div className="sr-only" aria-live="polite">
+        {announcement}
+      </div>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 rounded text-xs font-medium text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            New journey
+            Back to planner
           </Link>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="mt-1 text-balance text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             {journey.origin} → {journey.transferStation} → {journey.destination}
           </h1>
           <p className="mt-1 font-mono text-xs text-slate-500">
-            Journey {journey.journeyId} · Leg 1 {journey.firstLeg.serviceType} {journey.firstLeg.serviceNumber} · Leg 2{' '}
+            {journey.journeyId} · Leg 1 {journey.firstLeg.serviceType} {journey.firstLeg.serviceNumber} · Leg 2{' '}
             {journey.connectingLeg.serviceType} {journey.connectingLeg.serviceNumber}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((prev) => !prev)}
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? 'Mute fog alert sound' : 'Enable fog alert sound'}
+            title={soundEnabled ? 'Alert chime enabled' : 'Alert chime muted'}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          >
+            {soundEnabled ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
+            <span className="hidden sm:inline">{soundEnabled ? 'Sound on' : 'Sound muted'}</span>
+          </button>
+
           <button
             type="button"
             disabled={busySim}
             onClick={() => handleToggleFog(!risk.simulation)}
-            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
               risk.simulation
                 ? 'border-indigo-700 bg-indigo-700 text-white hover:bg-indigo-800'
                 : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
             }`}
           >
             <CloudFog className="h-4 w-4" aria-hidden="true" />
-            {risk.simulation ? 'Turn fog simulation off' : 'Simulate heavy fog'}
+            {busySim
+              ? 'Updating…'
+              : risk.simulation
+                ? 'Turn fog simulation off'
+                : 'Simulate heavy fog'}
           </button>
 
           <button
             type="button"
             disabled={busyPass}
             onClick={handleIssuePass}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-60"
           >
             <FileCheck2 className="h-4 w-4" aria-hidden="true" />
-            {busyPass ? 'Generating pass...' : 'Generate Late Pass'}
+            {busyPass ? 'Generating pass…' : 'Generate Late Pass'}
           </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-slate-600">
+            <span className="font-semibold text-slate-900">Fog simulation presets:</span> feeds simulated visibility and
+            delay directly into the backend risk engine.
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {FOG_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                disabled={busySim}
+                onClick={() => handleToggleFog(true, preset.delayMinutes, preset.visibilityMeters)}
+                className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-50"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -192,20 +275,32 @@ export function DashboardPage() {
       ) : null}
 
       <section className="grid gap-5 lg:grid-cols-[1.35fr_0.65fr]">
-        <div className="rounded-xl border border-slate-200 bg-white p-6">
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <RiskBadge status={risk.status} simulation={risk.simulation} />
-            <button
-              type="button"
-              onClick={() => loadAll(journey.journeyId)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Refresh
-            </button>
+            <div className="flex items-center gap-3">
+              {atRisk ? (
+                <a
+                  href="#alternatives-section"
+                  className="text-xs font-semibold text-rose-700 underline underline-offset-2 hover:text-rose-900"
+                >
+                  Jump to backup options
+                </a>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => loadAll(journey.journeyId)}
+                className="inline-flex items-center gap-1.5 rounded text-xs font-medium text-slate-600 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Refresh
+              </button>
+            </div>
           </div>
 
           <p className="mt-4 text-sm leading-relaxed text-slate-700">{risk.explanation}</p>
+
+          <ConnectionTimeline risk={risk} />
 
           <div className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-100 pt-5 sm:grid-cols-4">
             <div>
@@ -231,31 +326,16 @@ export function DashboardPage() {
               </p>
             </div>
             <div>
-              <p className="text-xs text-slate-500">Freshness</p>
+              <p className="text-xs text-slate-500">Data freshness</p>
               <p className="mt-0.5 font-mono text-sm font-semibold text-slate-800">{risk.dataFreshness}</p>
-            </div>
-          </div>
-
-          <div className="mt-5 grid gap-3 border-t border-slate-100 pt-4 text-xs text-slate-600 sm:grid-cols-3">
-            <div>
-              <span className="block text-slate-400">Scheduled arrival</span>
-              <span className="font-mono font-medium text-slate-800">{formatClockOnly(risk.scheduledArrival)}</span>
-            </div>
-            <div>
-              <span className="block text-slate-400">Expected arrival</span>
-              <span className="font-mono font-medium text-slate-800">{formatClockOnly(risk.expectedArrival)}</span>
-            </div>
-            <div>
-              <span className="block text-slate-400">Connecting departure</span>
-              <span className="font-mono font-medium text-slate-800">{formatClockOnly(risk.connectingDeparture)}</span>
             </div>
           </div>
         </div>
 
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Service status</h2>
+              <h2 className="text-sm font-semibold text-slate-900">First service status</h2>
               <TrainFront className="h-4 w-4 text-slate-400" aria-hidden="true" />
             </div>
             <p className="mt-2 font-medium text-slate-900">{risk.train.serviceName}</p>
@@ -268,17 +348,22 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Transfer weather</h2>
+              <h2 className="text-sm font-semibold text-slate-900">Transfer hub weather</h2>
               <CloudFog className="h-4 w-4 text-slate-400" aria-hidden="true" />
             </div>
             <div className="mt-2 flex items-baseline gap-4">
-              <span className="font-mono text-2xl font-semibold text-slate-900">
+              <span className="font-mono text-2xl font-semibold tabular-nums text-slate-900">
                 {risk.weather.visibilityMeters !== null ? `${risk.weather.visibilityMeters} m` : 'Unavailable'}
               </span>
               {risk.weather.temperatureC !== null ? (
-                <span className="font-mono text-sm text-slate-600">{risk.weather.temperatureC} °C</span>
+                <span className="font-mono text-sm tabular-nums text-slate-600">{risk.weather.temperatureC} °C</span>
+              ) : null}
+              {risk.weather.relativeHumidityPct !== null ? (
+                <span className="font-mono text-xs tabular-nums text-slate-500">
+                  {risk.weather.relativeHumidityPct}% RH
+                </span>
               ) : null}
             </div>
             <p className="mt-2 text-xs text-slate-500">
@@ -291,7 +376,7 @@ export function DashboardPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <section id="alternatives-section" className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -311,41 +396,61 @@ export function DashboardPage() {
         </div>
 
         {alternatives && alternatives.alternatives.length > 0 ? (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs text-slate-500">
-                  <th className="py-2 pr-4 font-medium">Service</th>
-                  <th className="py-2 pr-4 font-medium">Mode</th>
-                  <th className="py-2 pr-4 font-medium">Departs</th>
-                  <th className="py-2 pr-4 font-medium">Arrives</th>
-                  <th className="py-2 pr-4 font-medium">Wait</th>
-                  <th className="py-2 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {alternatives.alternatives.map((alt) => (
-                  <tr key={alt.id}>
-                    <td className="py-2.5 pr-4">
-                      <span className="font-medium text-slate-900">{alt.serviceName}</span>
-                      <span className="ml-2 font-mono text-xs text-slate-500">{alt.serviceNumber}</span>
-                    </td>
-                    <td className="py-2.5 pr-4 font-mono text-xs text-slate-700">{alt.transportType}</td>
-                    <td className="py-2.5 pr-4 font-mono text-xs text-slate-900">
-                      {formatClockOnly(alt.departureTime)}
-                    </td>
-                    <td className="py-2.5 pr-4 font-mono text-xs text-slate-700">
-                      {formatClockOnly(alt.estimatedArrival)}
-                    </td>
-                    <td className="py-2.5 pr-4 font-mono text-xs font-semibold text-slate-800">
-                      {alt.waitingMinutes} min
-                    </td>
-                    <td className="py-2.5 text-xs text-slate-500">{alt.availabilityNote}</td>
+          <>
+            <div className="mt-4 space-y-3 md:hidden">
+              {alternatives.alternatives.map((alt) => (
+                <div key={alt.id} className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900">{alt.serviceName}</span>
+                    <span className="rounded bg-white px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                      Wait {alt.waitingMinutes} min
+                    </span>
+                  </div>
+                  <p className="mt-1 font-mono text-xs text-slate-600">
+                    {alt.transportType} {alt.serviceNumber} · Departs {formatClockOnly(alt.departureTime)} → Arrives{' '}
+                    {formatClockOnly(alt.estimatedArrival)}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{alt.availabilityNote}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs text-slate-500">
+                    <th className="py-2 pr-4 font-medium">Service</th>
+                    <th className="py-2 pr-4 font-medium">Mode</th>
+                    <th className="py-2 pr-4 font-medium">Departs</th>
+                    <th className="py-2 pr-4 font-medium">Arrives</th>
+                    <th className="py-2 pr-4 font-medium">Wait</th>
+                    <th className="py-2 font-medium">Availability</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {alternatives.alternatives.map((alt) => (
+                    <tr key={alt.id}>
+                      <td className="py-2.5 pr-4">
+                        <span className="font-medium text-slate-900">{alt.serviceName}</span>
+                        <span className="ml-2 font-mono text-xs text-slate-500">{alt.serviceNumber}</span>
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono text-xs text-slate-700">{alt.transportType}</td>
+                      <td className="py-2.5 pr-4 font-mono text-xs tabular-nums text-slate-900">
+                        {formatClockOnly(alt.departureTime)}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono text-xs tabular-nums text-slate-700">
+                        {formatClockOnly(alt.estimatedArrival)}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono text-xs font-semibold tabular-nums text-slate-800">
+                        {alt.waitingMinutes} min
+                      </td>
+                      <td className="py-2.5 text-xs text-slate-500">{alt.availabilityNote}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         ) : (
           <p className="mt-4 text-sm text-slate-500">
             No sample alternatives configured for {journey.transferStation} → {journey.destination}. Try Delhi → Jaipur,
@@ -355,19 +460,22 @@ export function DashboardPage() {
       </section>
 
       {history && history.updates.length > 0 ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6">
+        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
           <h2 className="text-base font-semibold text-slate-900">Recent risk evaluation history</h2>
           <ul className="mt-3 divide-y divide-slate-100 text-xs">
             {history.updates.slice(0, 6).map((item, idx) => (
-              <li key={`${item.updateTimestamp}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-slate-500">{formatTime(item.updateTimestamp)}</span>
+              <li
+                key={`${item.updateTimestamp}-${idx}`}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-mono tabular-nums text-slate-500">{formatTime(item.updateTimestamp)}</span>
                   <span className="font-semibold text-slate-900">{item.riskStatus}</span>
                   <span className="text-slate-600">{item.source}</span>
                 </div>
-                <div className="font-mono text-slate-700">
+                <div className="font-mono tabular-nums text-slate-700">
                   Delay {item.reportedDelayMinutes ?? '—'}m · Margin {item.remainingBufferMinutes ?? '—'}m
-                  {item.simulation ? ' · SIM' : ''}
+                  {item.simulation ? ' · Simulation' : ''}
                 </div>
               </li>
             ))}

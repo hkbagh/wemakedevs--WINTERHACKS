@@ -12,6 +12,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<PlannerPage />} />
           <Route path="/journey/:id" element={<DashboardPage />} />
+          <Route path="/verify" element={<VerifyPage />} />
           <Route path="/verify/:passId" element={<VerifyPage />} />
         </Routes>
       </div>
