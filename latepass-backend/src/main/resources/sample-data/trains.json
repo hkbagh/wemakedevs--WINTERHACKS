@@ -1,6 +1,0 @@
-[
-  { "number": "12802", "name": "Train 12802 (sample data)", "normalDelayMinutes": 5,  "fogDelayMinutes": 50 },
-  { "number": "12014", "name": "Train 12014 (sample data)", "normalDelayMinutes": 0,  "fogDelayMinutes": 75 },
-  { "number": "12301", "name": "Train 12301 (sample data)", "normalDelayMinutes": 10, "fogDelayMinutes": 60 },
-  { "number": "18478", "name": "Train 18478 (sample data)", "normalDelayMinutes": 15, "fogDelayMinutes": 90 }
-]
