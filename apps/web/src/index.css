@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-ink: #0f172a;
+  --color-signal-safe: #0f766e;
+  --color-signal-warn: #b45309;
+  --color-signal-danger: #be123c;
+  --color-signal-unknown: #475569;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+}
+
+@keyframes fogDrift {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateX(-2%);
+  }
+  50% {
+    opacity: 0.55;
+    transform: translateX(2%);
+  }
+}
+
+.fog-banner-mist {
+  animation: fogDrift 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fog-banner-mist {
+    animation: none;
+  }
+}

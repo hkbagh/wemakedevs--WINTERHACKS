@@ -1,13 +1,18 @@
 # `apps/web` — Late Pass Frontend
 
-Planned React + Vite web client (Tailwind CSS, Lucide React, QRCode, jsPDF).
+React + Vite + TypeScript + Tailwind CSS v4 frontend for Late Pass.
 
-## Planned Screens
-- Home / Project Introduction
-- 2-Leg Journey Planner
-- Risk Dashboard & Fog Simulation Toggle
-- Alternative Transport Options
-- Late Pass Certificate Preview (PDF download + WhatsApp Click-to-Chat)
-- Public QR Verification Page (`/verify/:passId`)
+## Quick Start
+```bash
+cd apps/web
+npm install
+npm run dev
+```
+By default, Vite proxies `/api/*` and `/health` to `http://localhost:8080`. For standalone deployment against a separate API origin, set `VITE_API_BASE_URL`.
 
-See [documentation/architecture.md](../../documentation/architecture.md) and [documentation/api-contract.md](../../documentation/api-contract.md).
+## Commands
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start Vite dev server on port `5173` |
+| `npm run typecheck` | Run strict `tsc --noEmit` check |
+| `npm run build` | Typecheck and build production static bundle to `dist/` |
