@@ -1,0 +1,54 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: latepass-backend
+  jackson:
+    time-zone: Asia/Kolkata          # API timestamps are returned with the +05:30 offset
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+latepass:
+  zone: Asia/Kolkata
+  storage: ${LATEPASS_STORAGE:memory}          # memory | dynamodb
+  cors:
+    allowed-origins: ${LATEPASS_CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+  risk:                                         # configurable prototype thresholds (plan section 10)
+    safe-minutes: 30
+    warning-minutes: 10
+    max-status-age-minutes: 30
+  fog:                                          # defaults for the fog simulation (plan section 11)
+    visibility-meters: 45
+    delay-minutes: 75
+  pass:
+    signing-secret: ${LATEPASS_SIGNING_SECRET:dev-only-change-me}
+    frontend-base-url: ${LATEPASS_FRONTEND_URL:http://localhost:5173}
+  aws:
+    region: ${AWS_REGION:ap-south-1}
+    sns-topic-arn: ${LATEPASS_SNS_TOPIC_ARN:}
+    auto-create-tables: ${LATEPASS_AUTO_CREATE_TABLES:true}
+    table-prefix: ${LATEPASS_TABLE_PREFIX:LatePass_}
+  weather:
+    live-enabled: ${LATEPASS_WEATHER_LIVE:true}
+    timeout-millis: 3000
+    cache-minutes: 10
+  sample:
+    generic-fallback: true                      # unknown train numbers get a labelled generic demo scenario
+    default-normal-delay-minutes: 5
+    sample-visibility-meters: 2000
+  rate-limit:
+    requests-per-minute: 60                     # per client IP on /api/passes/**

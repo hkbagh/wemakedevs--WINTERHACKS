@@ -1,0 +1,4 @@
+latepass:
+  storage: memory
+  weather:
+    live-enabled: false

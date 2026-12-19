@@ -1,0 +1,10 @@
+[
+  { "id": "ALT-DJ-1", "type": "BUS",   "name": "Sample AC Bus",          "serviceNumber": "S-BUS-201", "fromCity": "Delhi", "toCity": "Jaipur", "departure": "11:30", "arrival": "16:30" },
+  { "id": "ALT-DJ-2", "type": "BUS",   "name": "Sample Volvo Bus",       "serviceNumber": "S-BUS-202", "fromCity": "Delhi", "toCity": "Jaipur", "departure": "12:15", "arrival": "17:15" },
+  { "id": "ALT-DJ-3", "type": "TRAIN", "name": "Sample Intercity",       "serviceNumber": "S-TRN-301", "fromCity": "Delhi", "toCity": "Jaipur", "departure": "13:40", "arrival": "18:10" },
+  { "id": "ALT-DJ-4", "type": "BUS",   "name": "Sample Deluxe Bus",      "serviceNumber": "S-BUS-203", "fromCity": "Delhi", "toCity": "Jaipur", "departure": "15:00", "arrival": "20:00" },
+  { "id": "ALT-DJ-5", "type": "BUS",   "name": "Sample Night Bus",       "serviceNumber": "S-BUS-204", "fromCity": "Delhi", "toCity": "Jaipur", "departure": "21:30", "arrival": "02:30" },
+  { "id": "ALT-DA-1", "type": "TRAIN", "name": "Sample Express",         "serviceNumber": "S-TRN-310", "fromCity": "Delhi", "toCity": "Agra",   "departure": "11:45", "arrival": "14:15" },
+  { "id": "ALT-DA-2", "type": "BUS",   "name": "Sample Expressway Bus",  "serviceNumber": "S-BUS-211", "fromCity": "Delhi", "toCity": "Agra",   "departure": "13:00", "arrival": "16:30" },
+  { "id": "ALT-DL-1", "type": "TRAIN", "name": "Sample Superfast",       "serviceNumber": "S-TRN-320", "fromCity": "Delhi", "toCity": "Lucknow","departure": "12:30", "arrival": "19:00" }
+]
