@@ -1,0 +1,24 @@
+{
+  "demoName": "Sambalpur -> Delhi -> Jaipur Fog Disruption",
+  "createJourneyRequest": {
+    "origin": "Sambalpur",
+    "transferStation": "Delhi",
+    "destination": "Jaipur",
+    "firstLeg": {
+      "serviceType": "TRAIN",
+      "serviceNumber": "12014",
+      "scheduledArrival": "2026-12-20T10:00:00+05:30"
+    },
+    "connectingLeg": {
+      "serviceType": "BUS",
+      "serviceNumber": "RSRTC-110",
+      "scheduledDeparture": "2026-12-20T11:00:00+05:30"
+    },
+    "transferTimeMinutes": 15
+  },
+  "fogSimulationRequest": {
+    "enabled": true,
+    "visibilityMeters": 45,
+    "simulatedDelayMinutes": 75
+  }
+}

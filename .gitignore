@@ -1,0 +1,22 @@
+# Environment files & secrets
+.env
+.env.*
+!.env.example
+
+# Node / Frontend
+node_modules/
+apps/web/dist/
+
+# Java / Maven
+backend/target/
+*.class
+
+# Python / CDK
+__pycache__/
+*.pyc
+.venv/
+infra/cdk.out/
+
+# OS / Editor
+.DS_Store
+*.log
