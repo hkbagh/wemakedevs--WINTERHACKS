@@ -1,0 +1,10 @@
+app:
+  storage:
+    mode: dynamodb
+  pass:
+    require-explicit-secret: true
+  aws:
+    dynamodb:
+      auto-create-tables: false
+    sns:
+      enabled: true

@@ -1,0 +1,53 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: backend
+
+app:
+  storage:
+    mode: ${APP_STORAGE_MODE:memory}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+  risk:
+    safe-minutes: ${RISK_SAFE_MINUTES:30}
+    warning-minutes: ${RISK_WARNING_MINUTES:10}
+    max-status-age-minutes: ${RISK_MAX_STATUS_AGE_MINUTES:30}
+  simulation:
+    fog-visibility-meters: ${SIM_FOG_VISIBILITY_METERS:45}
+    default-fog-delay-minutes: ${SIM_DEFAULT_FOG_DELAY_MINUTES:75}
+  weather:
+    base-url: ${OPEN_METEO_BASE_URL:https://api.open-meteo.com/v1/forecast}
+    timeout-ms: ${WEATHER_TIMEOUT_MS:4000}
+    timezone: ${WEATHER_TIMEZONE:Asia/Kolkata}
+  railway:
+    live-url: ${RAILWAY_STATUS_LIVE_URL:}
+    api-key: ${RAILWAY_STATUS_API_KEY:}
+    timeout-ms: ${RAILWAY_TIMEOUT_MS:4000}
+  pass:
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+    signing-secret: ${PASS_SIGNING_SECRET:}
+    require-explicit-secret: ${PASS_REQUIRE_EXPLICIT_SECRET:false}
+  rate-limit:
+    max-requests-per-minute: ${RATE_LIMIT_PER_MINUTE:60}
+    max-tracked-clients: ${RATE_LIMIT_MAX_CLIENTS:10000}
+  monitor:
+    secret: ${MONITOR_TRIGGER_SECRET:}
+  aws:
+    region: ${AWS_REGION:ap-south-1}
+    dynamodb:
+      endpoint-override: ${DYNAMODB_ENDPOINT_OVERRIDE:}
+      auto-create-tables: ${DYNAMODB_AUTO_CREATE:false}
+      journeys-table: ${DYNAMODB_JOURNEYS_TABLE:LatePassJourneys}
+      journey-updates-table: ${DYNAMODB_JOURNEY_UPDATES_TABLE:LatePassJourneyUpdates}
+      passes-table: ${DYNAMODB_PASSES_TABLE:LatePassPasses}
+      notification-state-table: ${DYNAMODB_NOTIFICATION_STATE_TABLE:LatePassNotificationState}
+    sns:
+      enabled: ${SNS_ENABLED:false}
+      topic-arn: ${SNS_TOPIC_ARN:}
+      endpoint-override: ${SNS_ENDPOINT_OVERRIDE:}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

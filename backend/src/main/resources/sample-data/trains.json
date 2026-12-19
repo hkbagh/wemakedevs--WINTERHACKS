@@ -1,0 +1,6 @@
+[
+  { "number": "12802", "name": "Purushottam Express (sample data)", "normalDelayMinutes": 5,  "fogDelayMinutes": 50 },
+  { "number": "12014", "name": "Amritsar Shatabdi (sample data)",  "normalDelayMinutes": 0,  "fogDelayMinutes": 75 },
+  { "number": "12301", "name": "Howrah Rajdhani (sample data)",    "normalDelayMinutes": 10, "fogDelayMinutes": 60 },
+  { "number": "18478", "name": "Kalinga Utkal Express (sample data)", "normalDelayMinutes": 15, "fogDelayMinutes": 90 }
+]
