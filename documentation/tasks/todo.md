@@ -3,33 +3,31 @@
 Tracking discrete tasks mapped to [capability-map.md](../spec/capability-map.md) and [plan.md](./plan.md).
 
 ## 0. Alignment & Scaffolding
-- [ ] Confirm open stack/DB/hosting questions in `documentation/spec/SPEC-late-pass-v1.md`
-- [ ] Create `.gitignore`, `.env.example`, and shared JSON fixtures in `packages/shared/`
-- [ ] Initialize `apps/api` (Spring Boot) and `apps/web` (React + Vite + Tailwind)
+- [x] Confirm AWS stack (`backend/` Spring Boot 4.2.1 + Java 21, Python 3.12 Lambda, AWS CDK v2 Python)
+- [x] Create `.env.example` and shared JSON fixtures in `packages/shared/fixtures/`
+- [x] Configure `backend/` AWS SDK v2 (`dynamodb`, `sns`, `url-connection-client`) and Springdoc OpenAPI
 
-## 1. Backend Core & Risk Engine (`apps/api`)
-- [ ] Implement `journey-core`: `POST /api/journeys`, `GET /api/journeys/{id}`, `GET /api/journeys/{id}/history`
-- [ ] Implement `data-providers`: Open-Meteo `GET /api/weather` + railway sample/provider `GET /api/trains/{number}/status` + alternative JSON loader
-- [ ] Implement `risk-engine`: buffer calculation, `Safe`/`Warning`/`High Risk`/`Missed`/`Unknown` rules, staleness guard, JUnit 5 unit tests
-- [ ] Implement `POST /api/simulation/fog` feeding simulated inputs through `risk-engine`
+## 1. Backend Core & Risk Engine (`backend/`)
+- [x] Implement `journey-core`: `POST /api/journeys`, `GET /api/journeys/{id}`, `GET /api/journeys/{id}/history`
+- [x] Implement `data-providers`: Open-Meteo `GET /api/weather` + railway sample/provider `GET /api/trains/{number}/status` + alternative JSON loader
+- [x] Implement `risk-engine`: buffer calculation, `SAFE`/`WARNING`/`HIGH_RISK`/`MISSED`/`UNKNOWN` rules, staleness guard, `RiskEngineTest`
+- [x] Implement `POST /api/simulation/fog` feeding simulated inputs through `RiskAssessmentService`
 
-## 2. Late Pass & Public Verification (`apps/api`)
-- [ ] Implement `POST /api/passes` with random unguessable `passId` and SHA-256 canonical integrity hash
-- [ ] Implement `GET /api/passes/verify/{passId}` with rate limiting, no-PII output, and integrity/simulation status flags
-- [ ] Add verification unit/integration tests (valid, invalid, tampered, simulated)
+## 2. Late Pass, Hardening & Monitoring (`backend/`)
+- [x] Implement `POST /api/passes` with random unguessable `passId` and constant-time HMAC-SHA256 verification
+- [x] Implement `GET /api/passes/verify/{passId}` with bounded rate limiting, no-PII output, and integrity/simulation status flags
+- [x] Implement `NotificationService` transition deduplication + `MonitoringService` + `POST /api/internal/monitor/run`
+- [x] Add CORS allowlist, security headers filter, and unified `GlobalExceptionHandler`
+- [x] Implement `/health` and `/api/health` with `DynamoDbHealthIndicator`
 
-## 3. Frontend & WOW Flows (`apps/web`)
-- [ ] Build Home & 2-leg Journey Planner screen
-- [ ] Build Risk Dashboard (buffer breakdown, source/freshness badges, Fog Simulation toggle + subtle fog animation)
-- [ ] Build Alternative Services panel (train/bus cards with source attribution, no false seat claims)
-- [ ] Build Late Pass preview + `qrcode` render + `jsPDF` export + WhatsApp Click-to-Chat button
-- [ ] Build public `/verify/:passId` mobile-friendly verification page with official-disclaimer banner
+## 3. AWS Persistence, Lambda & CDK Infrastructure (`backend/`, `apps/monitor-lambda/`, `infra/`)
+- [x] Implement DynamoDB adapters (`Journeys`, `JourneyUpdates`, `LatePasses`, `NotificationState`) + `SnsAlertNotifier` + unit tests
+- [x] Implement `apps/monitor-lambda/handler.py` (`backend_trigger` + `direct_dynamodb`) + `unittest` suite
+- [x] Create `backend/Dockerfile` (multi-stage non-root + `/health` check)
+- [x] Define `LatePassDataStack` & `LatePassComputeStack` in `infra/` (CDK v2 Python) + scripts in `scripts/`
 
-## 4. AWS Persistence & Monitoring (`infra`, `apps/monitor-lambda`)
-- [ ] Wire DynamoDB repositories (`Journeys`, `JourneyUpdates`, `LatePasses`, `NotificationState`)
-- [ ] Implement `apps/monitor-lambda` periodic check + SNS alert only on meaningful risk-state transition
-- [ ] Define EventBridge Scheduler, Lambda, DynamoDB, SNS, and least-privilege IAM in `infra/`
-
-## 5. Deployment & Final Verification
-- [ ] Deploy web & API over public HTTPS
-- [ ] Run end-to-end demo rehearsal from `documentation/testing-and-demo.md` including live phone QR scan
+## 4. Frontend & Cloud Hosting (`apps/web/`, `infra/`)
+- [x] Build React + Vite frontend under `apps/web/` (Planner, Risk Dashboard, Fog Toggle, Alternatives, PDF/QR Modal, WhatsApp Share, `/verify/:passId`)
+- [x] Add CloudFront + S3 OAC HTTPS distribution & local `docker-compose.aws-local.yml`
+- [ ] Run `cdk synth --strict`, validate synthesized IAM policies with Access Analyzer, and deploy stacks to AWS
+- [ ] Run live end-to-end demo rehearsal against deployed HTTPS endpoint and phone QR scan

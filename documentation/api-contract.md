@@ -26,6 +26,30 @@
 
 ## 2. Endpoints
 
+### 2.0 Service Health
+
+| Method | Path | Purpose | Status Codes |
+|---|---|---|---|
+| `GET` | `/health` (alias: `/api/health`) | Report service liveness, uptime, and component checks | `200` (`UP`/`DEGRADED`), `503` (`DOWN`) |
+
+#### `GET /health` — Response Payload Example
+```json
+{
+  "status": "UP",
+  "service": "backend",
+  "timestamp": "2026-12-20T03:00:00+05:30",
+  "uptimeSeconds": 42,
+  "checks": {
+    "application": {
+      "status": "UP",
+      "details": {
+        "javaVersion": "21.0.12.1"
+      }
+    }
+  }
+}
+```
+
 ### 2.1 Journeys
 
 | Method | Path | Purpose | Rate Limit / Auth |
@@ -117,6 +141,12 @@
 - `INTEGRITY_CHECK_FAILED`: Stored/submitted details do not match recorded integrity hash or signature.
 - `SOURCE_UNAVAILABLE`: External provider source cannot currently be re-confirmed.
 - **Scope Disclaimer:** Response and UI must explicitly indicate that verification confirms the **Late Pass application record**, not an official railway authority certificate.
+
+### 2.5 Internal Scheduled Monitoring (EventBridge / Lambda Trigger)
+
+| Method | Path | Purpose | Security Requirement |
+|---|---|---|---|
+| `POST` | `/api/internal/monitor/run` | Re-evaluate stored journeys and send SNS transition alerts | Requires `X-Monitor-Secret` header matching `MONITOR_TRIGGER_SECRET` (fail-closed in AWS mode) |
 
 ---
 
