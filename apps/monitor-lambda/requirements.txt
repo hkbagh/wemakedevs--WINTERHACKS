@@ -1,0 +1,2 @@
+# boto3 is preinstalled in the AWS Lambda Python 3.12 managed runtime.
+# Keep empty or pin tooling dependencies for local testing if needed.

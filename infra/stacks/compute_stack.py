@@ -1,0 +1,271 @@
+"""Stateless compute, CloudFront + S3 web hosting, SNS alerts, EventBridge Scheduler, and monitoring stack."""
+
+import pathlib
+import aws_cdk as cdk
+from aws_cdk import (
+    aws_cloudfront as cloudfront,
+    aws_cloudfront_origins as origins,
+    aws_cloudwatch as cloudwatch,
+    aws_ec2 as ec2,
+    aws_ecs as ecs,
+    aws_ecs_patterns as ecs_patterns,
+    aws_iam as iam,
+    aws_kms as kms,
+    aws_lambda as lambda_,
+    aws_logs as logs,
+    aws_s3 as s3,
+    aws_s3_deployment as s3deploy,
+    aws_scheduler as scheduler,
+    aws_secretsmanager as secretsmanager,
+    aws_sns as sns,
+    aws_sqs as sqs,
+)
+from constructs import Construct
+
+from stacks.data_stack import LatePassDataStack
+
+
+class LatePassComputeStack(cdk.Stack):
+    """Deploys CloudFront HTTPS, S3 web hosting, ECS Fargate API, Lambda monitor, EventBridge Scheduler, and SNS."""
+
+    def __init__(
+        self,
+        scope: Construct,
+        construct_id: str,
+        *,
+        env_name: str,
+        data_stack: LatePassDataStack,
+        **kwargs,
+    ) -> None:
+        super().__init__(scope, construct_id, **kwargs)
+
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        backend_dir = str(repo_root / "backend")
+        web_dist_dir = repo_root / "apps" / "web" / "dist"
+        lambda_dir = str(repo_root / "apps" / "monitor-lambda")
+        is_prod = env_name == "prod"
+
+        sns_kms_key = kms.Alias.from_alias_name(self, "AwsSnsKey", "alias/aws/sns")
+        alerts_topic = sns.Topic(
+            self,
+            "LatePassAlertsTopic",
+            topic_name=f"latepass-alerts-{env_name}",
+            display_name="Late Pass Connection Risk Alerts",
+            master_key=sns_kms_key,
+        )
+
+        pass_signing_secret = secretsmanager.Secret(
+            self,
+            "PassSigningSecret",
+            description="HMAC-SHA256 signing secret for Late Pass records",
+            generate_secret_string=secretsmanager.SecretStringGenerator(
+                password_length=48,
+                exclude_punctuation=True,
+            ),
+        )
+        monitor_trigger_secret = secretsmanager.Secret(
+            self,
+            "MonitorTriggerSecret",
+            description="Shared secret guarding /api/internal/monitor/run",
+            generate_secret_string=secretsmanager.SecretStringGenerator(
+                password_length=48,
+                exclude_punctuation=True,
+            ),
+        )
+
+        vpc = ec2.Vpc(self, "LatePassVpc", max_azs=2, nat_gateways=1)
+
+        backend_service = ecs_patterns.ApplicationLoadBalancedFargateService(
+            self,
+            "LatePassBackendService",
+            vpc=vpc,
+            cpu=512,
+            memory_limit_mib=1024,
+            desired_count=1,
+            public_load_balancer=True,
+            task_image_options=ecs_patterns.ApplicationLoadBalancedTaskImageOptions(
+                image=ecs.ContainerImage.from_asset(backend_dir),
+                container_port=8080,
+                environment={
+                    "SPRING_PROFILES_ACTIVE": "aws",
+                    "APP_STORAGE_MODE": "dynamodb",
+                    "AWS_REGION": self.region,
+                    "DYNAMODB_JOURNEYS_TABLE": data_stack.journeys_table.table_name,
+                    "DYNAMODB_JOURNEY_UPDATES_TABLE": data_stack.journey_updates_table.table_name,
+                    "DYNAMODB_PASSES_TABLE": data_stack.passes_table.table_name,
+                    "DYNAMODB_NOTIFICATION_STATE_TABLE": data_stack.notification_state_table.table_name,
+                    "SNS_ENABLED": "true",
+                    "SNS_TOPIC_ARN": alerts_topic.topic_arn,
+                },
+                secrets={
+                    "PASS_SIGNING_SECRET": ecs.Secret.from_secrets_manager(pass_signing_secret),
+                    "MONITOR_TRIGGER_SECRET": ecs.Secret.from_secrets_manager(monitor_trigger_secret),
+                },
+            ),
+        )
+
+        backend_service.target_group.configure_health_check(
+            path="/health",
+            healthy_http_codes="200",
+            interval=cdk.Duration.seconds(30),
+            timeout=cdk.Duration.seconds(5),
+        )
+
+        task_role = backend_service.task_definition.task_role
+        data_stack.journeys_table.grant_read_write_data(task_role)
+        data_stack.journey_updates_table.grant_read_write_data(task_role)
+        data_stack.passes_table.grant_read_write_data(task_role)
+        data_stack.notification_state_table.grant_read_write_data(task_role)
+        alerts_topic.grant_publish(task_role)
+
+        # Private S3 bucket + CloudFront HTTPS distribution for React SPA + reverse-proxied /api/* & /health.
+        web_bucket = s3.Bucket(
+            self,
+            "LatePassWebBucket",
+            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
+            encryption=s3.BucketEncryption.S3_MANAGED,
+            enforce_ssl=True,
+            removal_policy=cdk.RemovalPolicy.RETAIN if is_prod else cdk.RemovalPolicy.DESTROY,
+            auto_delete_objects=not is_prod,
+        )
+
+        api_origin = origins.LoadBalancerV2Origin(
+            backend_service.load_balancer,
+            protocol_policy=cloudfront.OriginProtocolPolicy.HTTP_ONLY,
+        )
+        api_behavior = cloudfront.BehaviorOptions(
+            origin=api_origin,
+            viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+            allowed_methods=cloudfront.AllowedMethods.ALLOW_ALL,
+            cache_policy=cloudfront.CachePolicy.CACHING_DISABLED,
+            origin_request_policy=cloudfront.OriginRequestPolicy.ALL_VIEWER,
+        )
+
+        distribution = cloudfront.Distribution(
+            self,
+            "LatePassDistribution",
+            default_root_object="index.html",
+            default_behavior=cloudfront.BehaviorOptions(
+                origin=origins.S3BucketOrigin.with_origin_access_control(web_bucket),
+                viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+            ),
+            additional_behaviors={
+                "/api/*": api_behavior,
+                "/health": api_behavior,
+            },
+            error_responses=[
+                cloudfront.ErrorResponse(
+                    http_status=403,
+                    response_http_status=200,
+                    response_page_path="/index.html",
+                    ttl=cdk.Duration.minutes(1),
+                ),
+                cloudfront.ErrorResponse(
+                    http_status=404,
+                    response_http_status=200,
+                    response_page_path="/index.html",
+                    ttl=cdk.Duration.minutes(1),
+                ),
+            ],
+        )
+
+        if web_dist_dir.exists():
+            s3deploy.BucketDeployment(
+                self,
+                "DeployWebAssets",
+                sources=[s3deploy.Source.asset(str(web_dist_dir))],
+                destination_bucket=web_bucket,
+                distribution=distribution,
+                distribution_paths=["/*"],
+            )
+
+        lambda_dlq = sqs.Queue(
+            self,
+            "MonitorLambdaDlq",
+            encryption=sqs.QueueEncryption.SQS_MANAGED,
+            retention_period=cdk.Duration.days(14),
+        )
+        monitor_logs = logs.LogGroup(
+            self,
+            "MonitorLambdaLogs",
+            retention=logs.RetentionDays.TWO_WEEKS,
+            removal_policy=cdk.RemovalPolicy.DESTROY,
+        )
+
+        monitor_fn = lambda_.Function(
+            self,
+            "MonitorLambda",
+            runtime=lambda_.Runtime.PYTHON_3_12,
+            handler="handler.lambda_handler",
+            code=lambda_.Code.from_asset(lambda_dir),
+            timeout=cdk.Duration.seconds(30),
+            memory_size=256,
+            dead_letter_queue=lambda_dlq,
+            log_group=monitor_logs,
+            environment={
+                "MONITOR_MODE": "direct_dynamodb",
+                "DYNAMODB_JOURNEYS_TABLE": data_stack.journeys_table.table_name,
+                "DYNAMODB_NOTIFICATION_STATE_TABLE": data_stack.notification_state_table.table_name,
+                "SNS_TOPIC_ARN": alerts_topic.topic_arn,
+            },
+        )
+
+        data_stack.journeys_table.grant_read_data(monitor_fn)
+        data_stack.notification_state_table.grant_read_write_data(monitor_fn)
+        alerts_topic.grant_publish(monitor_fn)
+
+        scheduler_role = iam.Role(
+            self,
+            "MonitorSchedulerRole",
+            assumed_by=iam.ServicePrincipal("scheduler.amazonaws.com"),
+        )
+        monitor_fn.grant_invoke(scheduler_role)
+
+        scheduler_dlq = sqs.Queue(
+            self,
+            "MonitorSchedulerDlq",
+            encryption=sqs.QueueEncryption.SQS_MANAGED,
+            retention_period=cdk.Duration.days(14),
+        )
+        scheduler_dlq.grant_send_messages(scheduler_role)
+
+        scheduler.CfnSchedule(
+            self,
+            "LatePassMonitorSchedule",
+            flexible_time_window=scheduler.CfnSchedule.FlexibleTimeWindowProperty(
+                mode="FLEXIBLE",
+                maximum_window_in_minutes=1,
+            ),
+            schedule_expression="rate(5 minutes)",
+            target=scheduler.CfnSchedule.TargetProperty(
+                arn=monitor_fn.function_arn,
+                role_arn=scheduler_role.role_arn,
+                retry_policy=scheduler.CfnSchedule.RetryPolicyProperty(
+                    maximum_event_age_in_seconds=300,
+                    maximum_retry_attempts=2,
+                ),
+                dead_letter_config=scheduler.CfnSchedule.DeadLetterConfigProperty(
+                    arn=scheduler_dlq.queue_arn,
+                ),
+            ),
+        )
+
+        cloudwatch.Alarm(
+            self,
+            "MonitorLambdaErrorsAlarm",
+            metric=monitor_fn.metric_errors(period=cdk.Duration.minutes(5)),
+            threshold=1,
+            evaluation_periods=1,
+        )
+        cloudwatch.Alarm(
+            self,
+            "MonitorLambdaThrottlesAlarm",
+            metric=monitor_fn.metric_throttles(period=cdk.Duration.minutes(5)),
+            threshold=1,
+            evaluation_periods=1,
+        )
+
+        cdk.CfnOutput(self, "PublicHttpsUrl", value=f"https://{distribution.distribution_domain_name}")
+        cdk.CfnOutput(self, "AlbBackendUrl", value=f"http://{backend_service.load_balancer.load_balancer_dns_name}")
+        cdk.CfnOutput(self, "AlertsTopicArn", value=alerts_topic.topic_arn)
+        cdk.CfnOutput(self, "MonitorFunctionArn", value=monitor_fn.function_arn)

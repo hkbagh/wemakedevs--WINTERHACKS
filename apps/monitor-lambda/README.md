@@ -1,10 +1,12 @@
-# `apps/monitor-lambda` — Scheduled Risk Monitoring
+# `apps/monitor-lambda` — Scheduled Risk Monitoring Lambda
 
-Planned AWS Lambda function triggered by Amazon EventBridge Scheduler for Stage 2 background monitoring.
+Python 3.12 AWS Lambda Event Function invoked by Amazon EventBridge Scheduler.
 
-## Responsibilities
-- Periodically re-check saved journeys using the shared risk rules
-- Record `JourneyUpdates` in DynamoDB
-- Trigger Amazon SNS notifications only when `NotificationState` shows a meaningful risk-state change
+## Modes (`MONITOR_MODE`)
+1. **`backend_trigger` (default when backend URL is provided):** Calls `POST <BACKEND_BASE_URL>/api/internal/monitor/run` with `X-Monitor-Secret` over HTTPS so core risk logic lives in one place (`backend/`).
+2. **`direct_dynamodb`:** Scans `LatePassJourneys`, checks `LatePassNotificationState` to prevent duplicate alerts, publishes risk transitions to `SNS_TOPIC_ARN`, and records notification state.
 
-See [documentation/architecture.md](../../documentation/architecture.md) and [documentation/data-model.md](../../documentation/data-model.md).
+## Run Unit Tests
+```bash
+python3 -m unittest discover -s apps/monitor-lambda/tests -p "test_*.py" -v
+```
