@@ -23,13 +23,13 @@ public class WebConfig implements WebMvcConfigurer {
             return;
         }
         registry.addMapping("/api/**")
-                .allowedOrigins(origins)
+                .allowedOriginPatterns(origins)
                 .allowedMethods("GET", "POST", "OPTIONS")
                 .allowedHeaders("Content-Type", "Accept")
                 .allowCredentials(false)
                 .maxAge(3600);
         registry.addMapping("/health")
-                .allowedOrigins(origins)
+                .allowedOriginPatterns(origins)
                 .allowedMethods("GET", "OPTIONS")
                 .allowCredentials(false)
                 .maxAge(3600);

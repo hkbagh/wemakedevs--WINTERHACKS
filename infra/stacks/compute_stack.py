@@ -94,8 +94,7 @@ class LatePassComputeStack(cdk.Stack):
         }
         if frontend_url:
             ecs_env["FRONTEND_BASE_URL"] = frontend_url
-        if cors_origins:
-            ecs_env["CORS_ALLOWED_ORIGINS"] = cors_origins
+        ecs_env["CORS_ALLOWED_ORIGINS"] = cors_origins or "https://*.cloudfront.net,http://localhost:5173"
         if railway_live_url:
             ecs_env["RAILWAY_STATUS_LIVE_URL"] = railway_live_url
 

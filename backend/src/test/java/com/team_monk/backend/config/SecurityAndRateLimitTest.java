@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.DefaultCorsProcessor;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
@@ -106,5 +109,45 @@ class SecurityAndRateLimitTest {
         assertThatThrownBy(() -> new PassService(passRepo, journeyRepo, riskService, weakProps, clock))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("at least 32 characters");
+    }
+
+    @Test
+    void webConfigAllowsCloudFrontOriginPatternAndRejectsUntrustedOrigins() throws Exception {
+        AppProperties cfProps = new AppProperties(
+                new AppProperties.Storage("memory"),
+                new AppProperties.Cors(List.of("https://*.cloudfront.net", "http://localhost:5173")),
+                new AppProperties.Risk(30, 10, 30),
+                new AppProperties.Simulation(45, 75),
+                new AppProperties.Weather("https://api.open-meteo.com/v1/forecast", 2000, "Asia/Kolkata"),
+                new AppProperties.Railway("", "", 2000),
+                new AppProperties.Pass("https://drf4dfwr4fgq3.cloudfront.net", "", false),
+                new AppProperties.RateLimit(60, 1000),
+                new AppProperties.Monitor(""),
+                new AppProperties.Aws("ap-south-1", null, null)
+        );
+
+        var registry = new CorsRegistry() {
+            @Override
+            public java.util.Map<String, CorsConfiguration> getCorsConfigurations() {
+                return super.getCorsConfigurations();
+            }
+        };
+        new WebConfig(cfProps).addCorsMappings(registry);
+        CorsConfiguration apiCors = registry.getCorsConfigurations().get("/api/**");
+        assertThat(apiCors).isNotNull();
+
+        DefaultCorsProcessor processor = new DefaultCorsProcessor();
+
+        MockHttpServletRequest allowedReq = new MockHttpServletRequest("POST", "/api/journeys");
+        allowedReq.addHeader("Origin", "https://drf4dfwr4fgq3.cloudfront.net");
+        MockHttpServletResponse allowedRes = new MockHttpServletResponse();
+        assertThat(processor.processRequest(apiCors, allowedReq, allowedRes)).isTrue();
+        assertThat(allowedRes.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://drf4dfwr4fgq3.cloudfront.net");
+
+        MockHttpServletRequest blockedReq = new MockHttpServletRequest("POST", "/api/journeys");
+        blockedReq.addHeader("Origin", "https://evil.example.com");
+        MockHttpServletResponse blockedRes = new MockHttpServletResponse();
+        assertThat(processor.processRequest(apiCors, blockedReq, blockedRes)).isFalse();
+        assertThat(blockedRes.getStatus()).isEqualTo(403);
     }
 }
