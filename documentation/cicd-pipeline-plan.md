@@ -71,6 +71,9 @@ flowchart LR
      "StringEquals": {
        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
        "token.actions.githubusercontent.com:sub": [
+         "repo:hkbagh@85858412/wemakedevs--WINTERHACKS@1501100606:ref:refs/heads/master",
+         "repo:hkbagh@85858412/wemakedevs--WINTERHACKS@1501100606:environment:dev",
+         "repo:hkbagh@85858412/wemakedevs--WINTERHACKS@1501100606:environment:prod",
          "repo:hkbagh/wemakedevs--WINTERHACKS:ref:refs/heads/master",
          "repo:hkbagh/wemakedevs--WINTERHACKS:environment:dev",
          "repo:hkbagh/wemakedevs--WINTERHACKS:environment:prod"
