@@ -1,3 +1,7 @@
+<p>
+  <img src="./documentation/logo.jpeg" alt="Late Pass logo" width="64" height="64" />
+</p>
+
 # Late Pass — Fog-Mode Smart Travel Assistant
 
 Created for **Winter Hacks** by [wemakedevs.org](https://wemakedevs.org) (`18.12.2026`).
