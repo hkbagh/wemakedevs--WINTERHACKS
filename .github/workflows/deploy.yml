@@ -5,6 +5,9 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [master]
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       target_env:
@@ -21,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: aws-deploy-${{ github.event.inputs.target_env || 'master' }}
+  group: aws-deploy-${{ github.event.inputs.target_env || (startsWith(github.ref, 'refs/tags/v') && 'prod') || 'master' }}
   cancel-in-progress: false
 
 jobs:
@@ -90,8 +93,8 @@ jobs:
     needs: deploy-dev
     if: >
       always() &&
-      github.event_name == 'workflow_dispatch' &&
-      github.event.inputs.target_env == 'prod'
+      ((github.event_name == 'workflow_dispatch' && github.event.inputs.target_env == 'prod') ||
+       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
     runs-on: ubuntu-latest
     environment: prod
     steps:
