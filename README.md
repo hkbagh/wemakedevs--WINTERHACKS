@@ -1,5 +1,5 @@
-<p>
-  <img src="./documentation/logo.jpeg" alt="Late Pass logo" width="64" height="64" />
+<p align="left">
+  <img src="./documentation/banner.jpeg" alt="Late Pass — Running late? Know if you'll make it." width="460" />
 </p>
 
 # Late Pass — Fog-Mode Smart Travel Assistant
