@@ -34,8 +34,8 @@ Tracking discrete tasks mapped to [capability-map.md](../spec/capability-map.md)
 - [x] Document CI/CD pipeline (`documentation/cicd-pipeline-plan.md`) and AWS deployment runbook (`documentation/aws-deployment-plan.md`)
 - [x] Configure `.github/workflows/` CI/CD files (`ci.yml`, `deploy.yml`)
 - [x] Run `cdk synth --strict` (`dev` & `prod`) and validate all synthesized IAM policies via `aws accessanalyzer validate-policy` (`0` errors/security warnings)
-- [ ] Bootstrap AWS account (`cdk bootstrap aws://549786922431/ap-south-1`), configure GitHub OIDC role, and deploy stacks to AWS
-- [ ] Run live end-to-end demo rehearsal against deployed HTTPS endpoint and phone QR scan
+- [x] Bootstrap AWS account (`cdk bootstrap aws://549786922431/ap-south-1`), configure `LatePassGitHubDeployRole` (OIDC), wire GitHub Actions CI/CD, and deploy `dev` stacks (`https://drf4dfwr4fgq3.cloudfront.net`)
+- [ ] Optional: Add GitHub `prod` Environment required reviewers and promote `LatePassDataStack-prod` + `LatePassComputeStack-prod` via `workflow_dispatch` (`target_env: prod`)
 
 ## 5. Intelligent Routing, Multi-Factor Risk Engine & Diátaxis Documentation (`backend/`, `apps/web/`, `documentation/`)
 - [x] Implement intelligent station/city lookup (`JsonStationDirectory`, `OpenMeteoGeocodingProvider`, `LocationSearchService`, `LocationCombobox`)

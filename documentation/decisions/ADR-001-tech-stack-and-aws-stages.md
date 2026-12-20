@@ -1,37 +1,37 @@
 # ADR-001: Layered Spring Boot + React Stack with Staged AWS Adoption
 
 ## Status
-Proposed
+Accepted
 
 ## Date
 2026-12-20
 
 ## Context
-Late Pass is a 1.5–2 day hackathon prototype requiring:
-- An interactive web UI with live risk indicators, fog simulation animation/toggle, downloadable PDFs, QR rendering, and a public mobile-friendly verification page.
-- A reliable REST API implementing deterministic risk rules, input validation, data-source fallback, and integrity-checked pass persistence.
-- Background scheduled monitoring and alerts via AWS services without duplicating core business logic or burning early hackathon hours on cloud plumbing.
+Late Pass requires:
+- An interactive web UI with live multi-factor risk indicators, multi-vertex corridor maps, fog simulation presets, downloadable PDFs, QR rendering, and a public mobile-friendly verification page.
+- A reliable REST API implementing deterministic multi-factor risk rules, input validation, data-source fallback, and HMAC integrity-checked pass persistence.
+- Background scheduled monitoring, IAM least privilege, and cloud infrastructure deployed cleanly via AWS CDK and GitHub Actions OIDC.
 
 ## Decision
-1. Use **React + Vite + Tailwind CSS** in `apps/web` for fast UI iteration, browser-side QR (`qrcode`) and PDF (`jsPDF`) generation, and clean static/Vercel hosting.
-2. Use **Java 21 + Spring Boot** in `backend/` with a hexagonal/layered structure (`domain`, `port`, `service`, `adapter`, `controller`) for user-facing REST endpoints and the core risk engine.
-3. Adopt **AWS services in stages**:
-   - **Stage 1 (Core MVP):** Spring Boot REST API + sample JSON datasets + Open-Meteo integration (and local/relational or DynamoDB persistence).
-   - **Stage 2 (Cloud & Monitoring):** Amazon DynamoDB (`Journeys`, `JourneyUpdates`, `LatePasses`, `NotificationState`), EventBridge Scheduler + AWS Lambda (`apps/monitor-lambda`) for periodic checks, and Amazon SNS for state-transition alerts.
+1. Use **React 19 + Vite 6 + TypeScript + Tailwind CSS v4 + shadcn/ui (Radix UI) + Leaflet** in `apps/web` for accessible UI, browser-side QR (`qrcode`) and PDF (`jsPDF`) generation, and **Amazon S3 + CloudFront OAC** static HTTPS hosting.
+2. Use **Java 21 + Spring Boot `4.2.1`** in `backend/` with Hexagonal Architecture (`domain`, `port`, `service`, `adapter`, `controller`) running on **ECS Fargate + ALB** behind CloudFront (`/api/*`, `/health`).
+3. Adopt **AWS services with local/cloud parity**:
+   - **Local Development Mode:** `app.storage.mode=memory` with RailCore Live API / sample fallback, Open-Meteo weather + geocoding, and OSRM / curated corridor fallback.
+   - **AWS Cloud Mode:** Environment-scoped Amazon DynamoDB (`LatePassJourneys-<env>`, `LatePassJourneyUpdates-<env>`, `LatePassPasses-<env>`, `LatePassNotificationState-<env>`), Secrets Manager (`PassSigningSecret`, `MonitorTriggerSecret`), EventBridge Scheduler + AWS Lambda (`apps/monitor-lambda`) for periodic monitoring, and Amazon SNS for state-transition alerts.
 
 ## Alternatives Considered
 
 ### All-Serverless Lambda API (API Gateway + Lambda for every endpoint)
 - **Pros:** Single compute model in AWS.
-- **Cons:** Higher cold-start/deployment friction during rapid hackathon debugging; harder to test locally as a cohesive Spring Boot service.
-- **Rejected:** Proposal explicitly favors Spring Boot for user-facing REST APIs and Lambda solely for scheduled background monitoring.
+- **Cons:** Higher cold-start friction for Java HTTP APIs and less cohesive local development ergonomics than a Spring Boot service.
+- **Decision:** Keep Spring Boot on ECS Fargate for user-facing REST APIs and use Python AWS Lambda (`apps/monitor-lambda`) for scheduled EventBridge monitoring.
 
 ### Node.js / Express or FastAPI Backend
-- **Pros:** Faster dynamic scripting if the team is exclusively JS/Python.
-- **Cons:** Proposal targets Java 21 + Spring Boot + JUnit 5 + Springdoc OpenAPI as the primary stack.
-- **Note:** Revisit before implementation starts if the team prefers TypeScript end-to-end across `apps/web` and `backend/`.
+- **Pros:** Lightweight dynamic scripting.
+- **Cons:** Java 21 + Spring Boot provides strict Bean Validation, Spring Boot profiles (`local`/`aws`), and rich unit/MockMvc test coverage.
+- **Decision:** Standardize on Java 21 + Spring Boot `4.2.1`.
 
 ## Consequences
-- **Positive:** Core demo (journey → risk → fog simulation → alternatives → QR verification → WhatsApp) works independently of AWS setup delays.
-- **Positive:** Keeps Lambda thin by sharing risk/contract definitions rather than duplicating all REST logic.
-- **Trade-off:** Requires maintaining aligned JSON/DTO contracts between `apps/web` (JS/TS) and `backend/` (Java) via `packages/shared/` and `documentation/api-contract.md`.
+- **Positive:** Full demo flow (`journey → multi-factor risk → corridor map → fog simulation → alternatives → QR verification → WhatsApp`) runs identically in local `memory` mode and live AWS `dynamodb` mode.
+- **Positive:** `apps/monitor-lambda` stays lightweight (`backend_trigger` HTTPS mode with paginated `direct_dynamodb` fallback) without duplicating core REST logic.
+- **Trade-off:** Requires keeping DTO contracts aligned between `apps/web` (`src/types/api.ts`) and `backend/` (`LatePassDtos.java`) via [api-contract.md](../api-contract.md).

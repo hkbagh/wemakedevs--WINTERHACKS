@@ -14,13 +14,15 @@ flowchart LR
     CI --> API[backend-ci: Maven test, JAR package, Docker build]
     CI --> AWS[lambda-infra-ci: Python tests, cdk synth --strict]
 
-    WEB & API & AWS --> MERGE[Merge to master]
-    MERGE --> DEV[Deploy dev via AWS OIDC]
+    WEB & API & AWS --> MERGE[Push / Merge to master]
+    MERGE --> DEV[Deploy dev automatically via AWS OIDC]
     DEV --> SMOKE[Live HTTPS smoke test]
-    SMOKE --> GATE{Manual approval in prod environment}
+    SMOKE --> GATE{Manual workflow_dispatch + prod approval}
     GATE --> PROD[Deploy prod via AWS OIDC]
     PROD --> PRODSMOKE[Prod /health + /verify smoke check]
 ```
+
+> **Live `dev` Deployment:** Deployed via this pipeline on AWS (`ap-south-1`) at https://drf4dfwr4fgq3.cloudfront.net (`LatePassDataStack-dev` + `LatePassComputeStack-dev`).
 
 ### Design Principles
 - **Keyless AWS Authentication:** Use **GitHub OIDC** (`aws-actions/configure-aws-credentials`) to assume a dedicated IAM deployment role—never store static `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` secrets in GitHub.
@@ -45,7 +47,7 @@ flowchart LR
 1. **Checkout & Frontend Build:** Build `apps/web/dist` (`npm ci && npm run build`) so CDK `BucketDeployment` uploads fresh assets to S3.
 2. **Assume AWS Role via OIDC:** `aws-actions/configure-aws-credentials` with `role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}` and `aws-region: ap-south-1`.
 3. **Bootstrap Check & Synth / Diff:** Run `cdk synth --strict -c env=<env>` and `cdk diff -c env=<env>`.
-4. **IAM Policy Validation Gate:** Extract synthesized IAM policy documents from `infra/cdk.out/*.template.json` and run `aws accessanalyzer validate-policy` on custom statements before deploy.
+4. **IAM Policy Validation Gate:** `scripts/validate-cdk-iam.py` checks synthesized IAM policy documents in `infra/cdk.out/*.template.json` via `aws accessanalyzer validate-policy` and fails on any `ERROR` or `SECURITY_WARNING`.
 5. **Deploy Stacks:**
    - `cdk deploy LatePassDataStack-<env> --require-approval never`
    - `cdk deploy LatePassComputeStack-<env> --require-approval never`
@@ -103,7 +105,7 @@ cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1 \
 ### Step 5: GitHub Actions Workflows (Implemented)
 Two workflow files are configured under `.github/workflows/`:
 1. [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — runs `web-ci`, `backend-ci`, and `lambda-infra-ci` on `pull_request` and `push` to `master`, using `actions/setup-node@v4` (`24`, cache `npm`), `actions/setup-java@v4` (`temurin` `21`, cache `maven`), and `actions/setup-python@v5` (`3.12`).
-2. [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — triggered after `CI` succeeds on `master` (or via `workflow_dispatch` targeting `dev` or `prod`), builds `apps/web` (with optional `VITE_CARTO_API_KEY` secret), synthesizes CDK templates, validates synthesized IAM policies via `scripts/validate-cdk-iam.py`, deploys `dev` first, runs the smoke check, and gates `prod` behind GitHub Environment approval.
+2. [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — triggers `deploy-dev` automatically after `CI` succeeds on `master` (or via `workflow_dispatch` targeting `dev`), builds `apps/web` (with optional `VITE_CARTO_API_KEY` secret), synthesizes CDK templates, validates synthesized IAM policies via `scripts/validate-cdk-iam.py`, deploys `dev`, and runs the HTTPS smoke check. `deploy-prod` runs strictly via `workflow_dispatch` (`target_env: prod`) under GitHub Environment protection.
 
 ### Step 6: Verification, Drift & Rollback Procedure
 - **Weekly / Pre-release drift check:** Run `cdk drift LatePassDataStack-prod --fail` and `cdk drift LatePassComputeStack-prod --fail`.

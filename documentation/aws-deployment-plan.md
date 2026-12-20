@@ -71,7 +71,7 @@ Run and confirm every check passes before touching AWS:
 ## 3. Phase 1 — One-Time Account & CI/CD Setup
 
 ### 3.1 Bootstrap AWS CDK
-*(Run once per AWS account/region; note the `549786922431` account in `ap-south-1` has not yet been bootstrapped if lookup roles fail during synth.)*
+*(Account `549786922431` in `ap-south-1` is already bootstrapped with `CDKToolkit`, and the `dev` environment is live at https://drf4dfwr4fgq3.cloudfront.net.)*
 
 ```bash
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
@@ -82,12 +82,12 @@ cdk bootstrap "aws://${ACCOUNT_ID}/ap-south-1" \
 
 ### 3.2 Configure GitHub OIDC & Repository Variables (for Automated CI/CD)
 Workflows are defined in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) and [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml):
-1. Create IAM OIDC Identity Provider for `https://token.actions.githubusercontent.com` (audience `sts.amazonaws.com`).
-2. Create IAM Role `LatePassGitHubDeployRole` trusting `repo:hkbagh/wemakedevs--WINTERHACKS:ref:refs/heads/master` (or scoped to `environment:dev` / `environment:prod`), granting `sts:AssumeRole` on `arn:aws:iam::<ACCOUNT_ID>:role/cdk-*` and `cloudformation:DescribeStacks`.
+1. OIDC Identity Provider for `https://token.actions.githubusercontent.com` (`aud`: `sts.amazonaws.com`) is provisioned on AWS account `549786922431`.
+2. IAM Role `arn:aws:iam::549786922431:role/LatePassGitHubDeployRole` uses `StringEquals` on `repo:hkbagh@85858412/wemakedevs--WINTERHACKS@1501100606` (and repo-slug equivalents) for `master`, `environment:dev`, and `environment:prod`, with `sts:AssumeRole` scoped to `arn:aws:iam::549786922431:role/cdk-hnb659fds-*` and `/cdk-bootstrap/*` SSM reads.
 3. In GitHub **Settings → Environments**:
-   - Create `dev` and `prod` environments (`prod` with **Required reviewers** enabled).
-   - Set environment variables: `AWS_DEPLOY_ROLE_ARN` and `AWS_REGION=ap-south-1`.
-4. Enable branch protection on `master` requiring `web-ci`, `backend-ci`, and `lambda-infra-ci` status checks.
+   - Configure `dev` (auto-deploys after `CI` passes on `master`) and `prod` (enable **Required reviewers**, triggered explicitly via `workflow_dispatch` with `target_env=prod`).
+   - Optionally set `AWS_DEPLOY_ROLE_ARN` (defaults to `arn:aws:iam::549786922431:role/LatePassGitHubDeployRole`), `AWS_REGION=ap-south-1`, and secret `VITE_CARTO_API_KEY`.
+4. Enable branch protection on `master` requiring `Web CI`, `Backend CI`, and `Lambda & CDK Infra CI` status checks.
 
 ---
 
@@ -102,11 +102,9 @@ cdk synth --strict -c env=dev    # or -c env=prod
 *(Optional custom domain context: pass `-c frontend_url=https://latepass.example.com -c cors_origins=https://latepass.example.com` if hosting on a custom domain.)*
 
 ### 4.2 Validate Synthesized IAM Policies with Access Analyzer
-Before deploying, extract any inline IAM policy documents from `infra/cdk.out/*.template.json` and run:
+Run the automated validator against `infra/cdk.out` (also enforced in `.github/workflows/deploy.yml`):
 ```bash
-aws accessanalyzer validate-policy \
-  --policy-type IDENTITY_POLICY \
-  --policy-document file://policy.json
+python3 scripts/validate-cdk-iam.py infra/cdk.out
 ```
 Confirm zero `ERROR` or `SECURITY_WARNING` findings.
 

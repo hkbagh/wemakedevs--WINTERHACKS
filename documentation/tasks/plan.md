@@ -1,6 +1,6 @@
 # Late Pass Full AWS Backend & Infrastructure Implementation Plan
 
-> **For agentic workers:** Follow TDD (failing test first, minimal implementation, full verification) and Hexagonal Architecture (`domain` → `port` → `service` → `adapter` / `controller`). Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Status:** Completed baseline build reference (see [Task Checklist](./todo.md) and [How Late Pass Works](../how-it-works.md) for current implemented state).
 
 **Goal:** Implement the complete AWS-ready Late Pass backend API (`backend/`), scheduled EventBridge/Lambda monitor (`apps/monitor-lambda/`), shared contract fixtures (`packages/shared/`), and AWS CDK infrastructure (`infra/`) aligned with the V1 spec.
 
@@ -18,7 +18,7 @@
 - Fog simulation (`POST /api/simulation/fog`) must feed simulated inputs into the same backend `RiskEngine` rather than overriding UI status.
 - Never leak passenger PII, stack traces, or signing/AWS secrets in public verification responses (`GET /api/passes/verify/{passId}`) or error payloads.
 - Never commit secrets; `PASS_SIGNING_SECRET` must be set in `aws` profile and generated ephemerally in local dev if unset.
-- IAM policies defined via CDK `grant*()` must follow least privilege; without `aws` CLI / Access Analyzer locally, mark any IAM artifacts as pending validation before deployment.
+- IAM policies defined via CDK `grant*()` follow least privilege and are validated against `cdk.out/*.template.json` using `scripts/validate-cdk-iam.py` (`aws accessanalyzer validate-policy`).
 
 ## Review Focus
 

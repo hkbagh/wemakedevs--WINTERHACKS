@@ -1,6 +1,6 @@
 # Spec: Late Pass — V1
 
-**Status:** Implemented & Audited (V1 local with RailCore live API + shadcn/ui; AWS CDK stacks synthesized & IAM-validated; AWS deploy pending account bootstrap)  
+**Status:** Implemented, Audited & Live-Deployed (`dev` live at https://drf4dfwr4fgq3.cloudfront.net via GitHub Actions OIDC + AWS CDK)  
 **Source:** [Late_Pass_Project_Plan_Proposal.md](../Late_Pass_Project_Plan_Proposal.md)
 
 ## Objective
@@ -8,9 +8,9 @@
 Help passengers travelling on 2-leg connecting train/bus journeys identify missed-connection risks early during fog or delays, review practical alternatives, generate a QR-verifiable **Late Pass** disruption report, and share updates via WhatsApp.
 
 ### Core Must-Have Capabilities (F01–F10)
-- **F01:** Two-leg journey planner (`Origin → Transfer → Destination`, schedules, transfer buffer).
-- **F02–F03:** Train status and Open-Meteo weather/visibility retrieval with explicit `source`, `sourceUpdatedAt`, and sample-data fallback.
-- **F04–F05:** Rule-based connection risk engine and dashboard showing buffer math and status explanation.
+- **F01:** Two-leg journey planner (`Origin → Transfer → Destination`, schedules, transfer buffer, and ranked `LocationCombobox` station/city autocomplete).
+- **F02–F03:** Train status (RailCore Live API with demo fallback), Open-Meteo weather/visibility (`visibility`, `temperature_2m`, `relative_humidity_2m`, `weather_code`), and corridor route geometry (`OsrmRouteGeometryProvider` + `rail-corridors.json` + Leaflet `RouteMapCard`).
+- **F04–F05:** Deterministic multi-factor connection `RiskEngine` and verdict-first dashboard showing transfer friction, weather/fog penalties, feed-drift buffers, `confidencePercent`, `riskScore`, and structured `factors[]`.
 - **F06:** Controlled **Fog Simulation** toggle feeding simulated inputs through the same backend risk engine.
 - **F07:** Alternative train/bus schedule suggestions from prepared JSON datasets (without false seat-availability claims).
 - **F08–F09:** Digital Late Pass generation (unguessable ID, canonical integrity hash, downloadable PDF) + public QR verification webpage.
@@ -18,10 +18,10 @@ Help passengers travelling on 2-leg connecting train/bus journeys identify misse
 
 ## Tech Stack
 
-- **Frontend (`apps/web`):** React 19, Vite 6, TypeScript, Tailwind CSS v4, shadcn/ui (Radix UI primitives), React Router, Lucide React, `qrcode`, `jspdf` (`^4.2.1`).
+- **Frontend (`apps/web`):** React 19, Vite 6, TypeScript, Tailwind CSS v4, shadcn/ui (Radix UI primitives), Leaflet, React Router, Lucide React, `qrcode`, `jspdf` (`^4.2.1`).
 - **Backend (`backend`):** Java 21, Spring Boot `4.2.1` (WebMVC, Validation, Springdoc OpenAPI `3.3.0` disabled in `aws`), AWS SDK v2 (`dynamodb`, `sns`, `url-connection-client`), Maven, JUnit 5.
 - **Cloud & Background Jobs (`apps/monitor-lambda`, `infra`):** Environment-scoped Amazon DynamoDB (4 tables), CloudFront + S3 OAC, ECS Fargate ALB (circuit breaker + autoscaling), Secrets Manager, AWS Lambda (Python 3.12), Amazon EventBridge Scheduler, Amazon SNS, IAM, CloudWatch.
-- **External APIs:** Open-Meteo forecast API (`visibility`, `temperature_2m`, `relative_humidity_2m`, `weather_code`), RailCore Live API (`https://ir.railcore.tech/v1/trains/{number}/live?date={date}`) with clearly labelled demo JSON dataset fallback.
+- **External APIs:** Open-Meteo forecast & India geocoding APIs, OSRM corridor routing (`rail-corridors.json` junction anchors + Bezier fallback), RailCore Live API (`https://ir.railcore.tech/v1/trains/{number}/live?date={date}`) with clearly labelled demo JSON dataset fallback.
 
 ## Commands
 

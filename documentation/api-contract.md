@@ -11,7 +11,7 @@
   - `source` (e.g., `"Open-Meteo"`, `"Demo railway dataset"`, `"RailRadar"`)
   - `sourceUpdatedAt` (ISO-8601 timestamp or `null` when unavailable)
   - `simulation` (`boolean`)
-- **Error Format (proposed standard):**
+- **Error Format (`ApiError`):**
   ```json
   {
     "timestamp": "2026-12-20T09:35:00+05:30",
