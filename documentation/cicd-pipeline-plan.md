@@ -105,7 +105,7 @@ cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1 \
 ### Step 5: GitHub Actions Workflows (Implemented)
 Two workflow files are configured under `.github/workflows/`:
 1. [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — runs `web-ci`, `backend-ci`, and `lambda-infra-ci` on `pull_request` and `push` to `master`, using `actions/setup-node@v4` (`24`, cache `npm`), `actions/setup-java@v4` (`temurin` `21`, cache `maven`), and `actions/setup-python@v5` (`3.12`).
-2. [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — triggers `deploy-dev` automatically after `CI` succeeds on `master` (or via `workflow_dispatch` targeting `dev`), builds `apps/web` (with optional `VITE_CARTO_API_KEY` secret), synthesizes CDK templates, validates synthesized IAM policies via `scripts/validate-cdk-iam.py`, deploys `dev`, and runs the HTTPS smoke check. `deploy-prod` runs strictly via `workflow_dispatch` (`target_env: prod`) under GitHub Environment protection.
+2. [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — triggers `deploy-dev` automatically after `CI` succeeds on `master` (or via `workflow_dispatch` targeting `dev`), builds `apps/web` (with `VITE_CARTO_API_KEY` from `secrets` or `vars`), synthesizes CDK templates with RailCore `RAILWAY_STATUS_LIVE_URL` and Secrets Manager `latepass/railcore-api-key`, validates synthesized IAM policies via `scripts/validate-cdk-iam.py`, deploys `dev`, and runs the HTTPS smoke check. `deploy-prod` runs strictly via `workflow_dispatch` (`target_env: prod`) under GitHub Environment protection.
 
 ### Step 6: Verification, Drift & Rollback Procedure
 - **Weekly / Pre-release drift check:** Run `cdk drift LatePassDataStack-prod --fail` and `cdk drift LatePassComputeStack-prod --fail`.

@@ -47,6 +47,8 @@ class LatePassComputeStack(cdk.Stack):
         is_prod = env_name == "prod"
         frontend_url = self.node.try_get_context("frontend_url") or ""
         cors_origins = self.node.try_get_context("cors_origins") or ""
+        railway_live_url = self.node.try_get_context("railway_live_url") or ""
+        railway_secret_name = self.node.try_get_context("railway_secret_name") or ""
 
         sns_kms_key = kms.Alias.from_alias_name(self, "AwsSnsKey", "alias/aws/sns")
         alerts_topic = sns.Topic(
@@ -94,6 +96,18 @@ class LatePassComputeStack(cdk.Stack):
             ecs_env["FRONTEND_BASE_URL"] = frontend_url
         if cors_origins:
             ecs_env["CORS_ALLOWED_ORIGINS"] = cors_origins
+        if railway_live_url:
+            ecs_env["RAILWAY_STATUS_LIVE_URL"] = railway_live_url
+
+        ecs_secrets = {
+            "PASS_SIGNING_SECRET": ecs.Secret.from_secrets_manager(pass_signing_secret),
+            "MONITOR_TRIGGER_SECRET": ecs.Secret.from_secrets_manager(monitor_trigger_secret),
+        }
+        if railway_secret_name:
+            railcore_secret = secretsmanager.Secret.from_secret_name_v2(
+                self, "RailCoreApiKeySecret", railway_secret_name
+            )
+            ecs_secrets["RAILWAY_STATUS_API_KEY"] = ecs.Secret.from_secrets_manager(railcore_secret)
 
         backend_service = ecs_patterns.ApplicationLoadBalancedFargateService(
             self,
@@ -111,10 +125,7 @@ class LatePassComputeStack(cdk.Stack):
                 image=ecs.ContainerImage.from_asset(backend_dir),
                 container_port=8080,
                 environment=ecs_env,
-                secrets={
-                    "PASS_SIGNING_SECRET": ecs.Secret.from_secrets_manager(pass_signing_secret),
-                    "MONITOR_TRIGGER_SECRET": ecs.Secret.from_secrets_manager(monitor_trigger_secret),
-                },
+                secrets=ecs_secrets,
             ),
         )
 

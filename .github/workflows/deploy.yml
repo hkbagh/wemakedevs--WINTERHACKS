@@ -47,7 +47,7 @@ jobs:
       - name: Build frontend bundle
         working-directory: apps/web
         env:
-          VITE_CARTO_API_KEY: ${{ secrets.VITE_CARTO_API_KEY }}
+          VITE_CARTO_API_KEY: ${{ secrets.VITE_CARTO_API_KEY || vars.VITE_CARTO_API_KEY }}
         run: |
           npm ci
           npm run build
@@ -63,14 +63,20 @@ jobs:
       - name: Synth, Validate IAM & Diff dev stacks
         working-directory: infra
         run: |
-          cdk synth --strict -c env=dev
+          cdk synth --strict -c env=dev \
+            -c railway_live_url="https://ir.railcore.tech/v1/trains/{number}/live?date={date}" \
+            -c railway_secret_name="latepass/railcore-api-key"
           python3 ../scripts/validate-cdk-iam.py cdk.out
-          cdk diff -c env=dev || true
+          cdk diff -c env=dev \
+            -c railway_live_url="https://ir.railcore.tech/v1/trains/{number}/live?date={date}" \
+            -c railway_secret_name="latepass/railcore-api-key" || true
       - name: Deploy dev stacks
         working-directory: infra
         run: |
           cdk deploy LatePassDataStack-dev --require-approval never -c env=dev
-          cdk deploy LatePassComputeStack-dev --require-approval never -c env=dev
+          cdk deploy LatePassComputeStack-dev --require-approval never -c env=dev \
+            -c railway_live_url="https://ir.railcore.tech/v1/trains/{number}/live?date={date}" \
+            -c railway_secret_name="latepass/railcore-api-key"
       - name: Run HTTPS E2E smoke test
         run: |
           PUBLIC_URL=$(aws cloudformation describe-stacks --stack-name LatePassComputeStack-dev --query "Stacks[0].Outputs[?OutputKey=='PublicHttpsUrl'].OutputValue" --output text)
@@ -103,7 +109,7 @@ jobs:
       - name: Build frontend bundle
         working-directory: apps/web
         env:
-          VITE_CARTO_API_KEY: ${{ secrets.VITE_CARTO_API_KEY }}
+          VITE_CARTO_API_KEY: ${{ secrets.VITE_CARTO_API_KEY || vars.VITE_CARTO_API_KEY }}
         run: |
           npm ci
           npm run build
@@ -119,14 +125,20 @@ jobs:
       - name: Synth, Validate IAM & Diff prod stacks
         working-directory: infra
         run: |
-          cdk synth --strict -c env=prod
+          cdk synth --strict -c env=prod \
+            -c railway_live_url="https://ir.railcore.tech/v1/trains/{number}/live?date={date}" \
+            -c railway_secret_name="latepass/railcore-api-key"
           python3 ../scripts/validate-cdk-iam.py cdk.out
-          cdk diff -c env=prod || true
+          cdk diff -c env=prod \
+            -c railway_live_url="https://ir.railcore.tech/v1/trains/{number}/live?date={date}" \
+            -c railway_secret_name="latepass/railcore-api-key" || true
       - name: Deploy prod stacks
         working-directory: infra
         run: |
           cdk deploy LatePassDataStack-prod --require-approval never -c env=prod
-          cdk deploy LatePassComputeStack-prod --require-approval never -c env=prod
+          cdk deploy LatePassComputeStack-prod --require-approval never -c env=prod \
+            -c railway_live_url="https://ir.railcore.tech/v1/trains/{number}/live?date={date}" \
+            -c railway_secret_name="latepass/railcore-api-key"
       - name: Run prod read-only HTTPS smoke check
         run: |
           PUBLIC_URL=$(aws cloudformation describe-stacks --stack-name LatePassComputeStack-prod --query "Stacks[0].Outputs[?OutputKey=='PublicHttpsUrl'].OutputValue" --output text)
