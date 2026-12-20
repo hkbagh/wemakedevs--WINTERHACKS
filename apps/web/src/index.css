@@ -1,19 +1,63 @@
 @import "tailwindcss";
 
-@theme {
+:root {
+  --background: #f6f8fb;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0f172a;
+  --primary-foreground: #f8fafc;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+  --accent: #e2e8f0;
+  --accent-foreground: #0f172a;
+  --destructive: #be123c;
+  --destructive-foreground: #ffffff;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
+  --ring: #0f172a;
+  --radius: 0.625rem;
+}
+
+@theme inline {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #f5f7fa;
-  --color-surface: #ffffff;
-  --color-ink: #0f172a;
-  --color-signal-safe: #0f766e;
-  --color-signal-warn: #b45309;
-  --color-signal-danger: #be123c;
-  --color-signal-unknown: #475569;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
 @layer base {
+  * {
+    border-color: var(--border);
+  }
+
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: rgba(15, 23, 42, 0.1);
@@ -21,8 +65,8 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: var(--color-canvas);
-    color: var(--color-ink);
+    background-color: var(--background);
+    color: var(--foreground);
   }
 
   button,
@@ -40,11 +84,11 @@
 @keyframes fogDrift {
   0%,
   100% {
-    opacity: 0.3;
+    opacity: 0.25;
     transform: translateX(-2%);
   }
   50% {
-    opacity: 0.6;
+    opacity: 0.55;
     transform: translateX(2%);
   }
 }

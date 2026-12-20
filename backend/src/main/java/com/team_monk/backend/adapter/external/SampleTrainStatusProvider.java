@@ -3,6 +3,7 @@ package com.team_monk.backend.adapter.external;
 import com.team_monk.backend.config.AppProperties;
 import com.team_monk.backend.domain.model.TrainScheduleSample;
 import com.team_monk.backend.domain.model.TrainStatusSnapshot;
+import com.team_monk.backend.domain.util.TimeUtil;
 import com.team_monk.backend.port.TrainStatusProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -123,27 +125,46 @@ public class SampleTrainStatusProvider implements TrainStatusProvider {
 
     private TrainStatusSnapshot tryFetchLive(String number) {
         try {
-            String url = properties.railway().liveUrl().replace("{number}", number);
+            String istDate = LocalDate.now(clock.withZone(TimeUtil.IST)).toString();
+            String url = properties.railway().liveUrl()
+                    .replace("{number}", number)
+                    .replace("{date}", istDate);
             RestClient.RequestHeadersSpec<?> req = restClient.get().uri(url);
             if (properties.railway().apiKey() != null && !properties.railway().apiKey().isBlank()) {
-                req = req.header("X-API-Key", properties.railway().apiKey());
+                String key = properties.railway().apiKey().trim();
+                req = req.header("X-RailCore-Key", key).header("X-API-Key", key);
             }
             String body = req.retrieve().body(String.class);
             if (body == null || body.isBlank()) {
                 return null;
             }
             JsonNode root = objectMapper.readTree(body);
-            if (!root.has("delayMinutes")) {
-                return null;
+            if (root.has("delayMinutes")) {
+                int delay = root.path("delayMinutes").asInt();
+                String name = root.path("name").asString("Train " + number);
+                String reason = root.path("reason").asString("External provider report");
+                String source = root.path("source").asString("Third-party railway API");
+                OffsetDateTime updatedAt = root.hasNonNull("updatedAt")
+                        ? OffsetDateTime.parse(root.path("updatedAt").asString())
+                        : OffsetDateTime.now(clock);
+                return new TrainStatusSnapshot(number, name, true, delay, reason, source, "LIVE", false, updatedAt);
             }
-            int delay = root.path("delayMinutes").asInt();
-            String name = root.path("name").asString("Train " + number);
-            String reason = root.path("reason").asString("External provider report");
-            String source = root.path("source").asString("Third-party railway API");
-            OffsetDateTime updatedAt = root.hasNonNull("updatedAt")
-                    ? OffsetDateTime.parse(root.path("updatedAt").asString())
-                    : OffsetDateTime.now(clock);
-            return new TrainStatusSnapshot(number, name, true, delay, reason, source, "LIVE", false, updatedAt);
+
+            JsonNode data = root.path("data");
+            if (root.path("success").asBoolean(false) && data.isObject() && data.hasNonNull("delay_minutes")) {
+                int delay = data.path("delay_minutes").asInt();
+                String name = data.path("train_name").asString("Train " + number);
+                String statusText = data.path("status_text").asString("");
+                String stationName = data.path("current_station_name").asString("");
+                String reason = !statusText.isBlank()
+                        ? (!stationName.isBlank() ? statusText + " (near " + stationName + ")" : statusText)
+                        : data.path("status").asString("RailCore live feed");
+                String source = url.contains("railcore.tech") ? "RailCore Live API" : "Third-party railway API";
+                long ageSeconds = Math.max(0L, root.path("meta").path("freshness").path("live_feed_age_seconds").asLong(0L));
+                OffsetDateTime updatedAt = OffsetDateTime.now(clock).minusSeconds(ageSeconds);
+                return new TrainStatusSnapshot(number, name, true, delay, reason, source, "LIVE", false, updatedAt);
+            }
+            return null;
         } catch (RuntimeException ex) {
             log.warn("Live railway provider failed for train {}: {}; falling back to sample data",
                     number, ex.getClass().getSimpleName());

@@ -51,9 +51,13 @@ public class MonitoringController {
             log.warn("MONITOR_TRIGGER_SECRET is unset; allowing local monitor trigger");
             return;
         }
+        String trimmedExpected = expected.trim();
+        if (awsMode && trimmedExpected.length() < 24) {
+            throw ApiException.forbidden("MONITOR_TRIGGER_SECRET must be at least 24 characters in AWS mode");
+        }
 
         if (providedSecret == null || !MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.UTF_8),
+                trimmedExpected.getBytes(StandardCharsets.UTF_8),
                 providedSecret.getBytes(StandardCharsets.UTF_8)
         )) {
             throw ApiException.forbidden("Invalid monitor trigger secret");

@@ -1,7 +1,7 @@
-# ADR-002: Rule-Based Connection Risk Engine & Mandatory Data Attribution
+# ADR-002: Multi-Factor Deterministic Connection Risk Engine, Corridor Geometry & Data Attribution
 
 ## Status
-Proposed
+Accepted (Evolved to Multi-Factor Risk Engine + OSRM Corridor Routing)
 
 ## Date
 2026-12-20
@@ -12,11 +12,12 @@ Passengers rely on Late Pass to judge whether they will catch a connecting train
 2. A scannable "Late Pass" could be misinterpreted by judges or end users as an officially certified Indian Railways/IRCTC document, or a fog simulation toggle could appear fake if implemented purely as a frontend color swap.
 
 ## Decision
-1. **Deterministic Rule-Based Engine:** Compute `Usable Buffer` and `Remaining Buffer` explicitly in the backend using scheduled arrival, expected arrival, connecting departure, and passenger transfer time, mapped to configurable thresholds (`Safe`, `Warning`, `High Risk`, `Missed`, `Unknown`).
-2. **Explicit Staleness & Fallback Rules:** Never assume missing or stale train updates are "on time"; return `Unknown` or uncertainty warnings when freshness thresholds are exceeded, and switch transparently to clearly labelled sample datasets when external providers fail.
-3. **Mandatory Attribution Metadata:** Every external reading and Late Pass record must include `source`, `sourceUpdatedAt`, `generatedAt` (where applicable), and `simulation` (`true`/`false`), plus explicit non-official disclaimer copy.
-4. **Canonical Integrity Hash:** Store a SHA-256 hash of canonical pass fields alongside every `LatePasses` record (and verify it on `GET /api/passes/verify/{passId}`).
-5. **Real Simulation Path:** Toggling Fog Simulation updates the inputs fed into the backend risk engine rather than altering frontend state independently.
+1. **Deterministic Multi-Factor Engine:** Compute `effectiveTransferMinutes` (inter-modal transfer friction, late-night penalty, 3 min boarding cutoff), `weatherDelayMinutes` (visibility tiers `<100m`/`<500m`/`<1000m`, missing-weather safety buffer, radiation fog conditions, severe WMO storm codes), `stalenessBufferMinutes` (aging feed drift), `confidencePercent`, `riskScore`, and structured `factors[]` explicitly in `RiskEngine.java` (while preserving the 6-arg `RiskInput` constructor for baseline compatibility).
+2. **Explicit Staleness & Fallback Rules:** Never assume missing or stale train updates are "on time" and never assume missing weather telemetry is clear sky; return `Unknown` (`MISSING` / `STALE`) on unavailable/stale train feeds and switch transparently to clearly labelled sample datasets when external providers fail.
+3. **Corridor-Accurate Route Rendering (`OsrmRouteGeometryProvider`):** Render multi-vertex corridor routes via OSRM + curated railway junction waypoints (`rail-corridors.json`) with quadratic Bezier fallback (`CURATED_RAIL_CORRIDOR` / `GEODESIC_INTERPOLATED`) rather than misleading 2-point straight lines.
+4. **Mandatory Attribution Metadata:** Every external reading and Late Pass record must include `source`, `sourceUpdatedAt`, `generatedAt` (where applicable), and `simulation` (`true`/`false`), plus explicit non-official disclaimer copy.
+5. **Canonical Integrity Hash:** Store an `HmacSHA256` digest (`PassSigner`) of length-prefixed canonical pass fields alongside every `LatePasses` record and verify it in constant time on `GET /api/passes/verify/{passId}`.
+6. **Real Simulation Path:** Toggling Fog Simulation updates the persisted journey inputs fed into `RiskAssessmentService` rather than altering frontend colors independently.
 
 ## Alternatives Considered
 

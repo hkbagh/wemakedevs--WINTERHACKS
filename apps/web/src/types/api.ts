@@ -74,6 +74,13 @@ export interface WeatherResponse {
   simulation: boolean;
 }
 
+export interface RiskFactorResponse {
+  name: string;
+  impactMinutes: number;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW' | string;
+  detail: string;
+}
+
 export interface RiskResponse {
   journeyId: string;
   status: RiskStatus;
@@ -91,6 +98,13 @@ export interface RiskResponse {
   simulation: boolean;
   train: TrainStatusResponse;
   weather: WeatherResponse;
+  effectiveTransferMinutes: number;
+  weatherDelayMinutes: number;
+  stalenessBufferMinutes: number;
+  effectiveRemainingBufferMinutes: number | null;
+  confidencePercent: number;
+  riskScore: number;
+  factors: RiskFactorResponse[];
 }
 
 export interface AlternativeItemResponse {
@@ -179,4 +193,53 @@ export interface JourneyHistoryItem {
 export interface JourneyHistoryResponse {
   journeyId: string;
   updates: JourneyHistoryItem[];
+}
+
+export interface LocationSuggestion {
+  name: string;
+  code: string | null;
+  state: string | null;
+  lat: number;
+  lon: number;
+  source: string;
+}
+
+export interface LocationSearchResponse {
+  query: string;
+  results: LocationSuggestion[];
+}
+
+export interface RouteLocationPoint {
+  label: string;
+  resolvedName: string;
+  code: string | null;
+  state: string | null;
+  lat: number;
+  lon: number;
+  resolved: boolean;
+  source: string;
+}
+
+export interface RouteCoordinate {
+  lat: number;
+  lon: number;
+}
+
+export interface RouteWaypoint {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+export interface RouteMapResponse {
+  origin: RouteLocationPoint;
+  transfer: RouteLocationPoint;
+  destination: RouteLocationPoint;
+  firstLegDistanceKm: number | null;
+  connectingLegDistanceKm: number | null;
+  totalDistanceKm: number | null;
+  firstLegPath: RouteCoordinate[];
+  connectingLegPath: RouteCoordinate[];
+  waypoints: RouteWaypoint[];
+  geometrySource: string;
 }

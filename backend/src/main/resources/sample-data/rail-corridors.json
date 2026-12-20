@@ -1,0 +1,69 @@
+[
+  {
+    "from": "Sambalpur",
+    "to": "Delhi",
+    "waypoints": [
+      { "name": "Jharsuguda", "lat": 21.86, "lon": 84.01 },
+      { "name": "Bilaspur", "lat": 22.06, "lon": 82.15 },
+      { "name": "Katni", "lat": 23.83, "lon": 80.40 },
+      { "name": "Jhansi", "lat": 25.44, "lon": 78.55 },
+      { "name": "Agra", "lat": 27.18, "lon": 78.01 }
+    ]
+  },
+  {
+    "from": "Kolkata",
+    "to": "Delhi",
+    "waypoints": [
+      { "name": "Asansol", "lat": 23.68, "lon": 86.98 },
+      { "name": "Gaya", "lat": 24.80, "lon": 85.00 },
+      { "name": "Prayagraj", "lat": 25.45, "lon": 81.83 },
+      { "name": "Kanpur", "lat": 26.45, "lon": 80.35 }
+    ]
+  },
+  {
+    "from": "Bhubaneswar",
+    "to": "Delhi",
+    "waypoints": [
+      { "name": "Kharagpur", "lat": 22.34, "lon": 87.32 },
+      { "name": "Tatanagar", "lat": 22.77, "lon": 86.20 },
+      { "name": "Varanasi", "lat": 25.33, "lon": 82.99 },
+      { "name": "Kanpur", "lat": 26.45, "lon": 80.35 }
+    ]
+  },
+  {
+    "from": "Mumbai",
+    "to": "Delhi",
+    "waypoints": [
+      { "name": "Surat", "lat": 21.20, "lon": 72.84 },
+      { "name": "Vadodara", "lat": 22.31, "lon": 73.18 },
+      { "name": "Kota", "lat": 25.22, "lon": 75.88 },
+      { "name": "Mathura", "lat": 27.49, "lon": 77.67 }
+    ]
+  },
+  {
+    "from": "Delhi",
+    "to": "Jaipur",
+    "waypoints": [
+      { "name": "Gurugram", "lat": 28.49, "lon": 77.01 },
+      { "name": "Rewari", "lat": 28.20, "lon": 76.62 },
+      { "name": "Alwar", "lat": 27.55, "lon": 76.62 }
+    ]
+  },
+  {
+    "from": "Delhi",
+    "to": "Agra",
+    "waypoints": [
+      { "name": "Faridabad", "lat": 28.41, "lon": 77.31 },
+      { "name": "Mathura", "lat": 27.49, "lon": 77.67 }
+    ]
+  },
+  {
+    "from": "Delhi",
+    "to": "Lucknow",
+    "waypoints": [
+      { "name": "Ghaziabad", "lat": 28.67, "lon": 77.44 },
+      { "name": "Moradabad", "lat": 28.83, "lon": 78.77 },
+      { "name": "Bareilly", "lat": 28.36, "lon": 79.42 }
+    ]
+  }
+]

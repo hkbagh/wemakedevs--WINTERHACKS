@@ -42,7 +42,7 @@ public class AlternativeService {
 
     public AlternativesResponse findAlternatives(String journeyId) {
         Journey journey = journeyService.getEntity(journeyId);
-        RiskResponse risk = riskAssessmentService.assess(journey);
+        RiskResponse risk = riskAssessmentService.assessReadOnly(journey);
 
         OffsetDateTime arrivalBasis = risk.expectedArrival() != null
                 ? risk.expectedArrival()

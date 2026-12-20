@@ -31,3 +31,11 @@ export function saveRecentJourney(entry: RecentJourneyEntry): void {
     // Ignore storage quota or private browsing errors.
   }
 }
+
+export function clearRecentJourneys(): void {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}

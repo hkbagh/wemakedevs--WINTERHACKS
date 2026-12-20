@@ -9,6 +9,7 @@ from aws_cdk import (
     aws_ec2 as ec2,
     aws_ecs as ecs,
     aws_ecs_patterns as ecs_patterns,
+    aws_elasticloadbalancingv2 as elbv2,
     aws_iam as iam,
     aws_kms as kms,
     aws_lambda as lambda_,
@@ -44,6 +45,8 @@ class LatePassComputeStack(cdk.Stack):
         web_dist_dir = repo_root / "apps" / "web" / "dist"
         lambda_dir = str(repo_root / "apps" / "monitor-lambda")
         is_prod = env_name == "prod"
+        frontend_url = self.node.try_get_context("frontend_url") or ""
+        cors_origins = self.node.try_get_context("cors_origins") or ""
 
         sns_kms_key = kms.Alias.from_alias_name(self, "AwsSnsKey", "alias/aws/sns")
         alerts_topic = sns.Topic(
@@ -73,7 +76,24 @@ class LatePassComputeStack(cdk.Stack):
             ),
         )
 
-        vpc = ec2.Vpc(self, "LatePassVpc", max_azs=2, nat_gateways=1)
+        vpc = ec2.Vpc(self, "LatePassVpc", max_azs=2, nat_gateways=2 if is_prod else 1)
+
+        ecs_env = {
+            "SPRING_PROFILES_ACTIVE": "aws",
+            "APP_STORAGE_MODE": "dynamodb",
+            "AWS_REGION": self.region,
+            "DYNAMODB_JOURNEYS_TABLE": data_stack.journeys_table.table_name,
+            "DYNAMODB_JOURNEY_UPDATES_TABLE": data_stack.journey_updates_table.table_name,
+            "DYNAMODB_PASSES_TABLE": data_stack.passes_table.table_name,
+            "DYNAMODB_NOTIFICATION_STATE_TABLE": data_stack.notification_state_table.table_name,
+            "SNS_ENABLED": "true",
+            "SNS_TOPIC_ARN": alerts_topic.topic_arn,
+            "SPRINGDOC_ENABLED": "false",
+        }
+        if frontend_url:
+            ecs_env["FRONTEND_BASE_URL"] = frontend_url
+        if cors_origins:
+            ecs_env["CORS_ALLOWED_ORIGINS"] = cors_origins
 
         backend_service = ecs_patterns.ApplicationLoadBalancedFargateService(
             self,
@@ -81,22 +101,16 @@ class LatePassComputeStack(cdk.Stack):
             vpc=vpc,
             cpu=512,
             memory_limit_mib=1024,
-            desired_count=1,
+            desired_count=2 if is_prod else 1,
+            min_healthy_percent=100 if is_prod else 50,
+            max_healthy_percent=200,
+            health_check_grace_period=cdk.Duration.seconds(60),
+            circuit_breaker=ecs.DeploymentCircuitBreaker(rollback=True),
             public_load_balancer=True,
             task_image_options=ecs_patterns.ApplicationLoadBalancedTaskImageOptions(
                 image=ecs.ContainerImage.from_asset(backend_dir),
                 container_port=8080,
-                environment={
-                    "SPRING_PROFILES_ACTIVE": "aws",
-                    "APP_STORAGE_MODE": "dynamodb",
-                    "AWS_REGION": self.region,
-                    "DYNAMODB_JOURNEYS_TABLE": data_stack.journeys_table.table_name,
-                    "DYNAMODB_JOURNEY_UPDATES_TABLE": data_stack.journey_updates_table.table_name,
-                    "DYNAMODB_PASSES_TABLE": data_stack.passes_table.table_name,
-                    "DYNAMODB_NOTIFICATION_STATE_TABLE": data_stack.notification_state_table.table_name,
-                    "SNS_ENABLED": "true",
-                    "SNS_TOPIC_ARN": alerts_topic.topic_arn,
-                },
+                environment=ecs_env,
                 secrets={
                     "PASS_SIGNING_SECRET": ecs.Secret.from_secrets_manager(pass_signing_secret),
                     "MONITOR_TRIGGER_SECRET": ecs.Secret.from_secrets_manager(monitor_trigger_secret),
@@ -110,6 +124,14 @@ class LatePassComputeStack(cdk.Stack):
             interval=cdk.Duration.seconds(30),
             timeout=cdk.Duration.seconds(5),
         )
+        backend_service.target_group.set_attribute("deregistration_delay.timeout_seconds", "30")
+        backend_service.load_balancer.set_attribute("deletion_protection.enabled", "true" if is_prod else "false")
+
+        scaling = backend_service.service.auto_scale_task_count(
+            min_capacity=2 if is_prod else 1,
+            max_capacity=6 if is_prod else 2,
+        )
+        scaling.scale_on_cpu_utilization("BackendCpuScaling", target_utilization_percent=70)
 
         task_role = backend_service.task_definition.task_role
         data_stack.journeys_table.grant_read_write_data(task_role)
@@ -138,7 +160,7 @@ class LatePassComputeStack(cdk.Stack):
             viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
             allowed_methods=cloudfront.AllowedMethods.ALLOW_ALL,
             cache_policy=cloudfront.CachePolicy.CACHING_DISABLED,
-            origin_request_policy=cloudfront.OriginRequestPolicy.ALL_VIEWER,
+            origin_request_policy=cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
         )
 
         distribution = cloudfront.Distribution(
@@ -148,6 +170,7 @@ class LatePassComputeStack(cdk.Stack):
             default_behavior=cloudfront.BehaviorOptions(
                 origin=origins.S3BucketOrigin.with_origin_access_control(web_bucket),
                 viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+                response_headers_policy=cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
             ),
             additional_behaviors={
                 "/api/*": api_behavior,
@@ -188,8 +211,8 @@ class LatePassComputeStack(cdk.Stack):
         monitor_logs = logs.LogGroup(
             self,
             "MonitorLambdaLogs",
-            retention=logs.RetentionDays.TWO_WEEKS,
-            removal_policy=cdk.RemovalPolicy.DESTROY,
+            retention=logs.RetentionDays.ONE_MONTH if is_prod else logs.RetentionDays.TWO_WEEKS,
+            removal_policy=cdk.RemovalPolicy.RETAIN if is_prod else cdk.RemovalPolicy.DESTROY,
         )
 
         monitor_fn = lambda_.Function(
@@ -203,13 +226,16 @@ class LatePassComputeStack(cdk.Stack):
             dead_letter_queue=lambda_dlq,
             log_group=monitor_logs,
             environment={
-                "MONITOR_MODE": "direct_dynamodb",
+                "MONITOR_MODE": "backend_trigger",
+                "BACKEND_BASE_URL": f"https://{distribution.distribution_domain_name}",
+                "MONITOR_TRIGGER_SECRET_ARN": monitor_trigger_secret.secret_arn,
                 "DYNAMODB_JOURNEYS_TABLE": data_stack.journeys_table.table_name,
                 "DYNAMODB_NOTIFICATION_STATE_TABLE": data_stack.notification_state_table.table_name,
                 "SNS_TOPIC_ARN": alerts_topic.topic_arn,
             },
         )
 
+        monitor_trigger_secret.grant_read(monitor_fn)
         data_stack.journeys_table.grant_read_data(monitor_fn)
         data_stack.notification_state_table.grant_read_write_data(monitor_fn)
         alerts_topic.grant_publish(monitor_fn)
@@ -263,6 +289,25 @@ class LatePassComputeStack(cdk.Stack):
             metric=monitor_fn.metric_throttles(period=cdk.Duration.minutes(5)),
             threshold=1,
             evaluation_periods=1,
+        )
+        cloudwatch.Alarm(
+            self,
+            "Backend5xxAlarm",
+            metric=backend_service.target_group.metrics.http_code_target(
+                code=elbv2.HttpCodeTarget.TARGET_5XX_COUNT,
+                period=cdk.Duration.minutes(5),
+            ),
+            threshold=5,
+            evaluation_periods=1,
+        )
+        cloudwatch.Alarm(
+            self,
+            "BackendUnhealthyHostAlarm",
+            metric=backend_service.target_group.metrics.unhealthy_host_count(
+                period=cdk.Duration.minutes(1),
+            ),
+            threshold=1,
+            evaluation_periods=2,
         )
 
         cdk.CfnOutput(self, "PublicHttpsUrl", value=f"https://{distribution.distribution_domain_name}")

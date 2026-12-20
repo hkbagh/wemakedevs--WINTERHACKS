@@ -5,8 +5,10 @@ import type {
   FogSimulationResponse,
   JourneyHistoryResponse,
   JourneyResponse,
+  LocationSearchResponse,
   PassResponse,
   RiskResponse,
+  RouteMapResponse,
   VerifyPassResponse,
 } from '../types/api';
 
@@ -36,11 +38,18 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   const text = await res.text();
-  const parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  let parsed: Record<string, unknown> = {};
+  if (text) {
+    try {
+      parsed = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      parsed = {};
+    }
+  }
 
   if (!res.ok) {
     const code = typeof parsed.error === 'string' ? parsed.error : `HTTP_${res.status}`;
-    const msg = typeof parsed.message === 'string' ? parsed.message : 'Request failed';
+    const msg = typeof parsed.message === 'string' ? parsed.message : `Request failed (HTTP ${res.status})`;
     const details = Array.isArray(parsed.details) ? parsed.details.map(String) : [];
     throw new ApiClientError(res.status, code, msg, details);
   }
@@ -55,20 +64,20 @@ export function createJourney(payload: CreateJourneyRequest): Promise<JourneyRes
   });
 }
 
-export function getJourney(id: string): Promise<JourneyResponse> {
-  return requestJson<JourneyResponse>(`/api/journeys/${encodeURIComponent(id)}`);
+export function getJourney(id: string, signal?: AbortSignal): Promise<JourneyResponse> {
+  return requestJson<JourneyResponse>(`/api/journeys/${encodeURIComponent(id)}`, { signal });
 }
 
-export function getJourneyRisk(id: string): Promise<RiskResponse> {
-  return requestJson<RiskResponse>(`/api/journeys/${encodeURIComponent(id)}/risk`);
+export function getJourneyRisk(id: string, signal?: AbortSignal): Promise<RiskResponse> {
+  return requestJson<RiskResponse>(`/api/journeys/${encodeURIComponent(id)}/risk`, { signal });
 }
 
-export function getJourneyAlternatives(id: string): Promise<AlternativesResponse> {
-  return requestJson<AlternativesResponse>(`/api/journeys/${encodeURIComponent(id)}/alternatives`);
+export function getJourneyAlternatives(id: string, signal?: AbortSignal): Promise<AlternativesResponse> {
+  return requestJson<AlternativesResponse>(`/api/journeys/${encodeURIComponent(id)}/alternatives`, { signal });
 }
 
-export function getJourneyHistory(id: string): Promise<JourneyHistoryResponse> {
-  return requestJson<JourneyHistoryResponse>(`/api/journeys/${encodeURIComponent(id)}/history`);
+export function getJourneyHistory(id: string, signal?: AbortSignal): Promise<JourneyHistoryResponse> {
+  return requestJson<JourneyHistoryResponse>(`/api/journeys/${encodeURIComponent(id)}/history`, { signal });
 }
 
 export function toggleFogSimulation(payload: FogSimulationRequest): Promise<FogSimulationResponse> {
@@ -85,6 +94,27 @@ export function generateLatePass(journeyId: string, reason?: string): Promise<Pa
   });
 }
 
-export function verifyLatePass(passId: string): Promise<VerifyPassResponse> {
-  return requestJson<VerifyPassResponse>(`/api/passes/verify/${encodeURIComponent(passId)}`);
+export function verifyLatePass(passId: string, signal?: AbortSignal): Promise<VerifyPassResponse> {
+  return requestJson<VerifyPassResponse>(`/api/passes/verify/${encodeURIComponent(passId)}`, { signal });
+}
+
+export function searchLocations(
+  query: string,
+  limit = 7,
+  signal?: AbortSignal
+): Promise<LocationSearchResponse> {
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  return requestJson<LocationSearchResponse>(`/api/locations/search?${params.toString()}`, { signal });
+}
+
+export function resolveRouteMap(
+  origin: string,
+  transfer: string,
+  destination: string,
+  firstMode = 'TRAIN',
+  connectingMode = 'BUS',
+  signal?: AbortSignal
+): Promise<RouteMapResponse> {
+  const params = new URLSearchParams({ origin, transfer, destination, firstMode, connectingMode });
+  return requestJson<RouteMapResponse>(`/api/locations/route?${params.toString()}`, { signal });
 }

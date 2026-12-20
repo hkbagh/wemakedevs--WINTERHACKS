@@ -3,8 +3,8 @@
 Python 3.12 AWS Lambda Event Function invoked by Amazon EventBridge Scheduler.
 
 ## Modes (`MONITOR_MODE`)
-1. **`backend_trigger` (default when backend URL is provided):** Calls `POST <BACKEND_BASE_URL>/api/internal/monitor/run` with `X-Monitor-Secret` over HTTPS so core risk logic lives in one place (`backend/`).
-2. **`direct_dynamodb`:** Scans `LatePassJourneys`, checks `LatePassNotificationState` to prevent duplicate alerts, publishes risk transitions to `SNS_TOPIC_ARN`, and records notification state.
+1. **`backend_trigger` (default in CDK `LatePassComputeStack`):** Fetches `MONITOR_TRIGGER_SECRET_ARN` from AWS Secrets Manager (cached across warm invocations) or reads `MONITOR_TRIGGER_SECRET`, and calls `POST <BACKEND_BASE_URL>/api/internal/monitor/run` over HTTPS so core risk logic lives in one place (`backend/`).
+2. **`direct_dynamodb` (fallback):** Paginates `LatePassJourneys-<env>` (`LastEvaluatedKey`), checks `LatePassNotificationState-<env>` to prevent duplicate alerts, publishes risk transitions to `SNS_TOPIC_ARN`, and records `SENT`/`FAILED` notification state per journey.
 
 ## Run Unit Tests
 ```bash

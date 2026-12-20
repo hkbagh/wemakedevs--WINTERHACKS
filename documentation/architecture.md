@@ -1,7 +1,9 @@
 # Architecture — Late Pass
 
-**Status:** Proposed (derived from [Late_Pass_Project_Plan_Proposal.md](./Late_Pass_Project_Plan_Proposal.md))  
+**Status:** Implemented (V1 local, RailCore live integration, OSRM corridor maps + Carto/Leaflet, multi-factor `RiskEngine`, shadcn/ui frontend, and AWS CDK stacks synthesized & audited)  
 **Date:** 2026-12-20
+
+> For a step-by-step walkthrough of how every subsystem operates together in code, see [How Late Pass Works](./how-it-works.md).
 
 ## 1. System Overview
 
@@ -23,10 +25,11 @@ flowchart TD
     CF --> FE[apps/web: React 19 + Vite + Tailwind v4]
     CF -->|/api/* & /health| API[backend: Spring Boot 4.2.1 on ECS Fargate]
 
-    API --> RAIL[Railway Data Provider / Sample Fallback]
-    API --> WX[Open-Meteo Weather API]
+    API --> RAIL[RailCore Live API / Sample Fallback]
+    API --> WX[Open-Meteo Weather & Geocoding]
+    API --> GEO[OSRM + Rail Corridor Geometry]
     API --> ALT[Alternative Service Dataset]
-    API --> RISK[Connection Risk Engine]
+    API --> RISK[Multi-Factor Risk Engine]
 
     RISK --> DB[(Amazon DynamoDB: 4 Tables)]
     API --> PASS[Late Pass Generator + HMAC-SHA256]
@@ -50,35 +53,35 @@ flowchart TD
 
 | Directory | Role | Stack |
 |---|---|---|
-| `apps/web/` | Passenger UI, journey planner with live margin preview, risk dashboard + connection timeline, fog simulation presets, PDF/QR modal, public `/verify/:passId` | React 19, Vite 6, TypeScript, Tailwind CSS v4, Lucide React, `qrcode`, `jspdf` |
-| `backend/` | Hexagonal Spring Boot REST API (`domain`, `port`, `service`, `adapter`, `controller`), validation, risk engine, Open-Meteo integration, pass generation & verification, `/health` | Java 21, Spring Boot `4.2.1`, Springdoc OpenAPI `3.3.0`, AWS SDK v2 (`dynamodb`, `sns`), Maven, JUnit 5 |
-| `apps/monitor-lambda/` | Scheduled background monitoring Event Function invoking `/api/internal/monitor/run` (with direct DynamoDB/SNS fallback) | Python 3.12, AWS Lambda, EventBridge Scheduler |
+| `apps/web/` | Verdict-first UI (`PlannerPage`, `DashboardPage`, `VerifyPage`, `LocationCombobox`, `RouteMapCard`, `RiskSummaryCard`, `PassModal`, `ConnectionTimeline`) | React 19, Vite 6, TypeScript, Tailwind CSS v4, shadcn/ui (Radix UI), Leaflet, Lucide React, `qrcode`, `jspdf ^4.2.1` |
+| `backend/` | Hexagonal Spring Boot REST API (`domain`, `port`, `service`, `adapter`, `controller`), RailCore + Open-Meteo (Weather + Geocoding) + OSRM corridor geometry adapters, multi-factor `RiskEngine`, pass HMAC signing/verification, `/health` | Java 21, Spring Boot `4.2.1`, Springdoc OpenAPI `3.3.0` (disabled in `aws`), AWS SDK v2 (`dynamodb`, `sns`), Maven, JUnit 5 |
+| `apps/monitor-lambda/` | Scheduled background monitoring Event Function (`backend_trigger` with cached `MONITOR_TRIGGER_SECRET_ARN` + paginated `direct_dynamodb` fallback) | Python 3.12, AWS Lambda, EventBridge Scheduler |
 | `packages/shared/` | Shared API demo fixtures (e.g., `sambalpur-delhi-jaipur.json`) | JSON |
-| `infra/` | AWS CDK v2 Python stacks (`LatePassDataStack` + `LatePassComputeStack`) for DynamoDB, CloudFront + S3, ECS Fargate ALB, Secrets Manager, Lambda, EventBridge Scheduler, SNS, and CloudWatch alarms | Python 3.12, AWS CDK v2 |
+| `infra/` | AWS CDK v2 Python stacks (`LatePassDataStack-<env>` + `LatePassComputeStack-<env>`) for env-scoped DynamoDB, CloudFront + S3 OAC, ECS Fargate ALB (circuit breaker + autoscaling), Secrets Manager, Lambda, EventBridge Scheduler, SNS, and CloudWatch alarms | Python 3.12, AWS CDK v2 |
 | `scripts/` | DynamoDB table bootstrap (`create-dynamodb-tables.sh`) and end-to-end smoke test (`verify-local-e2e.sh`) | Bash |
-| `documentation/` | Proposal, architecture, API contracts, data model, specs, ADRs, CI/CD plan, testing & demo guides, and task tracking | Markdown |
+| `documentation/` | Proposal, architecture, UI/UX plan, API contracts, data model, specs, ADRs, CI/CD & AWS deployment plans, testing & demo guides, and task tracking | Markdown |
 
 ---
 
 ## 4. Connection Risk Engine Rules
 
-The risk engine computes connection safety deterministically for a 2-leg journey (`Leg 1 → Transfer Station → Leg 2`):
+The risk engine computes connection safety deterministically for a 2-leg journey (`Leg 1 → Transfer Station → Leg 2`), adjusting both transfer friction and weather/staleness delay propagation (full parameter reference in [reference-risk-and-routing.md](./reference-risk-and-routing.md)):
 
 ```text
-Usable Buffer    = Connecting Departure − Scheduled Arrival − Transfer Time
-Remaining Buffer = Connecting Departure − Expected Arrival  − Transfer Time
-                 = Usable Buffer − Expected Delay
+Effective Transfer        = Transfer Time + Inter-Modal Penalty + Overnight Penalty + 3 min Boarding Cutoff
+Total Estimated Delay     = Clamped Reported Delay + Weather/Fog Delay + Aging Feed-Drift Cushion
+Effective Remaining Buffer= Scheduled Gap − Effective Transfer − Total Estimated Delay
 ```
 
 ### Prototype Thresholds (Configurable)
 
 | Condition | Risk Status | Notes |
 |---|---|---|
-| Missing or stale critical status data | `Unknown` | Do not assume on-time arrival |
-| Estimated arrival after connecting departure | `Missed` | Connection cannot be met under current estimate |
-| `Remaining Buffer < 10 minutes` | `High Risk` | Includes negative buffer before departure cutoff |
-| `10 minutes <= Remaining Buffer < 30 minutes` | `Warning` | Tight buffer or aging status data |
-| `Remaining Buffer >= 30 minutes` | `Safe` | Sufficient buffer under current estimate |
+| Missing or stale critical status data (`age > 30 min`) | `Unknown` | Do not assume on-time arrival; returns penalized `confidencePercent` |
+| Estimated arrival after connecting departure | `Missed` | Connection cannot be met under current delay + weather estimate |
+| `Effective Remaining Buffer < 10 minutes` | `High Risk` | Tight margin after transfer complexity, fog, and feed drift |
+| `10 minutes <= Effective Remaining Buffer < 30 minutes` | `Warning` | Tight buffer or aging telemetry |
+| `Effective Remaining Buffer >= 30 minutes` | `Safe` | Sufficient net margin under current multi-factor estimate |
 
 > Note: These thresholds are prototype defaults and not universal railway safety guarantees.
 
@@ -93,9 +96,10 @@ Remaining Buffer = Connecting Departure − Expected Arrival  − Transfer Time
 
 ## 6. Security, Privacy & Reliability Boundaries
 
-- Validate all request payloads on the backend (`Spring Validation`).
-- Keep third-party API keys and AWS credentials out of source code and frontend bundles; apply least-privilege IAM roles per component.
-- Use unguessable random `passId` values and rate-limit `POST /api/passes` and `GET /api/passes/verify/{passId}`.
+- Validate all request payloads on the backend (`Spring Validation`) and configure `server.forward-headers-strategy: native` in `aws` profile so `RateLimitFilter` keys on real client IPs behind CloudFront/ALB.
+- Keep third-party API keys (`RAILWAY_STATUS_API_KEY`) and AWS credentials out of source code and frontend bundles; enforce `>= 32`-char `PASS_SIGNING_SECRET` and `>= 24`-char `MONITOR_TRIGGER_SECRET` in AWS mode, and apply least-privilege IAM roles per component.
+- Use unguessable random `passId` values and rate-limit `POST /api/journeys`, `POST /api/passes`, `GET /api/passes/verify/{passId}`, and `POST /api/simulation/fog` with `Retry-After: 60`.
+- Apply defensive HTTP security headers (`HSTS`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy` on API responses, and CloudFront `ResponseHeadersPolicy.SECURITY_HEADERS` on the SPA).
 - Public verification pages must **never** expose passenger phone numbers, email addresses, or private contact metadata.
 - Track `lastNotifiedRiskStatus` in `NotificationState` so background monitoring only triggers SNS alerts on meaningful state transitions (or configured reminders), never on every poll.
-- Store a canonical SHA-256 integrity hash (and optional asymmetric signature) on pass creation and recompute/verify it on verification requests.
+- Store an HMAC-SHA256 integrity hash (`PassSigner`) on pass creation and verify it in constant time on verification requests.

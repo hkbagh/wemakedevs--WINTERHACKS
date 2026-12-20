@@ -52,7 +52,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (uri == null) {
             return true;
         }
-        return !(uri.equals("/api/passes")
+        boolean isCreateJourney = "POST".equalsIgnoreCase(request.getMethod()) && uri.equals("/api/journeys");
+        return !(isCreateJourney
+                || uri.equals("/api/passes")
                 || uri.startsWith("/api/passes/verify/")
                 || uri.equals("/api/simulation/fog"));
     }
@@ -82,6 +84,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         if (!allowed) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+            response.setHeader("Retry-After", "60");
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             ApiError error = new ApiError(
                     OffsetDateTime.now(clock),

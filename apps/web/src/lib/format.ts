@@ -36,20 +36,6 @@ export function riskLabel(status: RiskStatus): string {
   }
 }
 
-export function riskBadgeClasses(status: RiskStatus): string {
-  switch (status) {
-    case 'SAFE':
-      return 'bg-teal-50 text-teal-800 border-teal-200';
-    case 'WARNING':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
-    case 'HIGH_RISK':
-    case 'MISSED':
-      return 'bg-rose-50 text-rose-800 border-rose-200';
-    case 'UNKNOWN':
-      return 'bg-slate-100 text-slate-700 border-slate-300';
-  }
-}
-
 export function buildWhatsAppShareUrl(passUrl: string, origin: string, transferStation: string, destination: string): string {
   const message =
     `Hi, my ${origin} -> ${transferStation} -> ${destination} journey is delayed according to the latest update. ` +

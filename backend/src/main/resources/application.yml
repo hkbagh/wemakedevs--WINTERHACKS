@@ -1,9 +1,17 @@
 server:
   port: ${PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
 
 spring:
   application:
     name: backend
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
 app:
   storage:

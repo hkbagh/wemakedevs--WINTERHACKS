@@ -3,6 +3,7 @@ package com.team_monk.backend.adapter.external;
 import com.team_monk.backend.config.AppProperties;
 import com.team_monk.backend.domain.model.Station;
 import com.team_monk.backend.domain.model.WeatherSnapshot;
+import com.team_monk.backend.port.LocationGeocoder;
 import com.team_monk.backend.port.WeatherProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,6 +15,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -35,6 +37,7 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
     private final JsonStationDirectory stations;
+    private final LocationGeocoder geocoder;
     private final AppProperties properties;
     private final Clock clock;
 
@@ -42,10 +45,11 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
     public OpenMeteoWeatherProvider(
             ObjectMapper objectMapper,
             JsonStationDirectory stations,
+            LocationGeocoder geocoder,
             AppProperties properties,
             Clock clock
     ) {
-        this(buildRestClient(properties.weather().timeoutMs()), objectMapper, stations, properties, clock);
+        this(buildRestClient(properties.weather().timeoutMs()), objectMapper, stations, geocoder, properties, clock);
     }
 
     OpenMeteoWeatherProvider(
@@ -55,9 +59,21 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
             AppProperties properties,
             Clock clock
     ) {
+        this(restClient, objectMapper, stations, (q, limit) -> java.util.List.of(), properties, clock);
+    }
+
+    OpenMeteoWeatherProvider(
+            RestClient restClient,
+            ObjectMapper objectMapper,
+            JsonStationDirectory stations,
+            LocationGeocoder geocoder,
+            AppProperties properties,
+            Clock clock
+    ) {
         this.restClient = restClient;
         this.objectMapper = objectMapper;
         this.stations = stations;
+        this.geocoder = geocoder;
         this.properties = properties;
         this.clock = clock;
     }
@@ -74,13 +90,15 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
         Coordinates coords = resolveCoordinates(location, latitude, longitude);
         OffsetDateTime now = OffsetDateTime.now(clock);
         try {
-            String uri = UriComponentsBuilder.fromUriString(properties.weather().baseUrl())
+            URI uri = UriComponentsBuilder.fromUriString(properties.weather().baseUrl())
                     .queryParam("latitude", coords.lat())
                     .queryParam("longitude", coords.lon())
                     .queryParam("hourly", "visibility,temperature_2m,relative_humidity_2m,weather_code")
                     .queryParam("timezone", properties.weather().timezone())
                     .queryParam("forecast_days", 1)
-                    .toUriString();
+                    .build()
+                    .encode()
+                    .toUri();
 
             String body = restClient.get().uri(uri).retrieve().body(String.class);
             if (body == null || body.isBlank()) {
@@ -145,6 +163,13 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
         if (found.isPresent()) {
             Station s = found.get();
             return new Coordinates(s.name(), s.lat(), s.lon());
+        }
+        if (location != null && !location.isBlank() && geocoder != null) {
+            java.util.List<Station> remote = geocoder.search(location.trim(), 1);
+            if (!remote.isEmpty()) {
+                Station g = remote.getFirst();
+                return new Coordinates(g.name(), g.lat(), g.lon());
+            }
         }
         String label = location != null && !location.isBlank() ? location.trim() : "Delhi";
         return new Coordinates(label, DEFAULT_DELHI_LAT, DEFAULT_DELHI_LON);

@@ -26,7 +26,7 @@ flowchart LR
 - **Keyless AWS Authentication:** Use **GitHub OIDC** (`aws-actions/configure-aws-credentials`) to assume a dedicated IAM deployment role—never store static `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` secrets in GitHub.
 - **No Dev Shortcuts in Prod:** Never pass `--hotswap` or `--express` to `cdk deploy` in CI/CD pipelines.
 - **Stateful Isolation:** `LatePassDataStack-prod` keeps `termination_protection=True` and `RemovalPolicy.RETAIN`; always run `cdk diff` before `cdk deploy`.
-- **Supply-Chain & IAM Checks:** Run `npm audit --audit-level=high`, strict TypeScript checking, JUnit 5 tests, and validate synthesized IAM policies with AWS IAM Access Analyzer (`validate-policy`) / `cdk-nag`.
+- **Supply-Chain & IAM Checks:** Run `npm audit --audit-level=high`, strict TypeScript checking, JUnit 5 tests, `cdk synth --strict` (`@aws-cdk/core:defaultCrossStackReferences: "weak"`), and validate synthesized IAM policies with AWS IAM Access Analyzer (`validate-policy`).
 
 ---
 
@@ -65,19 +65,20 @@ flowchart LR
    - **Audience:** `sts.amazonaws.com`
 
 ### Step 2: Create the Least-Privilege CDK Deployment Role
-1. Create an IAM role (e.g. `LatePassGitHubDeployRole`) trusting `token.actions.githubusercontent.com` with a `StringLike` condition scoped strictly to this repository:
+1. Create an IAM role (e.g. `LatePassGitHubDeployRole` — provisioned in account `549786922431` as `arn:aws:iam::549786922431:role/LatePassGitHubDeployRole`) trusting `token.actions.githubusercontent.com` with `StringEquals` scoped strictly to `master`, `environment:dev`, and `environment:prod`:
    ```json
    "Condition": {
      "StringEquals": {
-       "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
-     },
-     "StringLike": {
-       "token.actions.githubusercontent.com:sub": "repo:hkbagh/wemakedevs--WINTERHACKS:ref:refs/heads/master"
+       "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+       "token.actions.githubusercontent.com:sub": [
+         "repo:hkbagh/wemakedevs--WINTERHACKS:ref:refs/heads/master",
+         "repo:hkbagh/wemakedevs--WINTERHACKS:environment:dev",
+         "repo:hkbagh/wemakedevs--WINTERHACKS:environment:prod"
+       ]
      }
    }
    ```
-   *(Scope `sub` further to `environment:dev` / `environment:prod` if using GitHub Environments for deployment jobs.)*
-2. Attach permissions required for CDK bootstrap role assumption (`sts:AssumeRole` scoped to `arn:aws:iam::<ACCOUNT_ID>:role/cdk-*`) and CloudFormation read/describe for stack outputs. Validate the custom trust/permissions policy with `aws accessanalyzer validate-policy`.
+2. Attach least-privilege inline permissions (`LatePassCdkBootstrapAccess`) allowing `sts:AssumeRole` scoped to `arn:aws:iam::549786922431:role/cdk-hnb659fds-*`, `ssm:GetParameter` on `/cdk-bootstrap/*`, CloudFormation stack output reads, and `access-analyzer:ValidatePolicy`. Both trust and inline policies were checked via `aws accessanalyzer validate-policy`.
 
 ### Step 3: Bootstrap AWS CDK (Once per Account/Region)
 ```bash
@@ -96,12 +97,12 @@ cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1 \
    - Require pull requests before merging.
    - Require status checks `web-ci`, `backend-ci`, and `lambda-infra-ci` to pass before merging.
 
-### Step 5: Add GitHub Actions Workflows
-Create two workflow files under `.github/workflows/`:
-1. `.github/workflows/ci.yml` — runs `web-ci`, `backend-ci`, and `lambda-infra-ci` on `pull_request` and `push` to `master`, using `actions/setup-node@v4` (cache `npm`), `actions/setup-java@v4` (`temurin` `21`, cache `maven`), and `actions/setup-python@v5` (`3.12`).
-2. `.github/workflows/deploy.yml` — triggered after `ci.yml` succeeds on `master` (or via `workflow_dispatch`), deploying `dev` first, running the smoke check, and gating `prod` behind GitHub Environment approval.
+### Step 5: GitHub Actions Workflows (Implemented)
+Two workflow files are configured under `.github/workflows/`:
+1. [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — runs `web-ci`, `backend-ci`, and `lambda-infra-ci` on `pull_request` and `push` to `master`, using `actions/setup-node@v4` (`24`, cache `npm`), `actions/setup-java@v4` (`temurin` `21`, cache `maven`), and `actions/setup-python@v5` (`3.12`).
+2. [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — triggered after `CI` succeeds on `master` (or via `workflow_dispatch` targeting `dev` or `prod`), builds `apps/web` (with optional `VITE_CARTO_API_KEY` secret), synthesizes CDK templates, validates synthesized IAM policies via `scripts/validate-cdk-iam.py`, deploys `dev` first, runs the smoke check, and gates `prod` behind GitHub Environment approval.
 
 ### Step 6: Verification, Drift & Rollback Procedure
 - **Weekly / Pre-release drift check:** Run `cdk drift LatePassDataStack-prod --fail` and `cdk drift LatePassComputeStack-prod --fail`.
 - **Failed deployment recovery:** Inspect the first `_FAILED` CloudFormation event (`aws cloudformation describe-events --stack-name <STACK> --filters FailedEvents=true`) and fix forward or run `cdk rollback <STACK>` (note: never change stateful DynamoDB logical construct IDs without `cdk refactor`).
-- **Notification verification:** Subscribe a test email/endpoint to the SNS `LatePassAlertsTopic` output ARN and verify a simulated fog transition delivers one alert without duplicate alerts on subsequent scheduled runs.
+- **Notification verification:** Subscribe a test email/endpoint to the SNS `AlertsTopicArn` stack output ARN and verify a simulated fog transition delivers one alert without duplicate alerts on subsequent scheduled runs.

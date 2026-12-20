@@ -1,0 +1,135 @@
+name: Deploy to AWS
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: Target AWS environment
+        required: true
+        default: dev
+        type: choice
+        options:
+          - dev
+          - prod
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: aws-deploy-${{ github.event.inputs.target_env || 'master' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-dev:
+    name: Deploy dev
+    if: >
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.target_env == 'dev')
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: infra/requirements.txt
+      - name: Build frontend bundle
+        working-directory: apps/web
+        env:
+          VITE_CARTO_API_KEY: ${{ secrets.VITE_CARTO_API_KEY }}
+        run: |
+          npm ci
+          npm run build
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::549786922431:role/LatePassGitHubDeployRole' }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      - name: Install CDK CLI & Python deps
+        run: |
+          python3 -m pip install -r infra/requirements.txt
+          npm install -g aws-cdk
+      - name: Synth, Validate IAM & Diff dev stacks
+        working-directory: infra
+        run: |
+          cdk synth --strict -c env=dev
+          python3 ../scripts/validate-cdk-iam.py cdk.out
+          cdk diff -c env=dev || true
+      - name: Deploy dev stacks
+        working-directory: infra
+        run: |
+          cdk deploy LatePassDataStack-dev --require-approval never -c env=dev
+          cdk deploy LatePassComputeStack-dev --require-approval never -c env=dev
+      - name: Run HTTPS E2E smoke test
+        run: |
+          PUBLIC_URL=$(aws cloudformation describe-stacks --stack-name LatePassComputeStack-dev --query "Stacks[0].Outputs[?OutputKey=='PublicHttpsUrl'].OutputValue" --output text)
+          echo "Deployed dev HTTPS URL: ${PUBLIC_URL}"
+          curl -fsS "${PUBLIC_URL}/health"
+          chmod +x scripts/verify-local-e2e.sh
+          BASE_URL="${PUBLIC_URL}" ./scripts/verify-local-e2e.sh
+
+  deploy-prod:
+    name: Deploy prod
+    needs: deploy-dev
+    if: >
+      always() &&
+      github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.target_env == 'prod'
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: infra/requirements.txt
+      - name: Build frontend bundle
+        working-directory: apps/web
+        env:
+          VITE_CARTO_API_KEY: ${{ secrets.VITE_CARTO_API_KEY }}
+        run: |
+          npm ci
+          npm run build
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::549786922431:role/LatePassGitHubDeployRole' }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      - name: Install CDK CLI & Python deps
+        run: |
+          python3 -m pip install -r infra/requirements.txt
+          npm install -g aws-cdk
+      - name: Synth, Validate IAM & Diff prod stacks
+        working-directory: infra
+        run: |
+          cdk synth --strict -c env=prod
+          python3 ../scripts/validate-cdk-iam.py cdk.out
+          cdk diff -c env=prod || true
+      - name: Deploy prod stacks
+        working-directory: infra
+        run: |
+          cdk deploy LatePassDataStack-prod --require-approval never -c env=prod
+          cdk deploy LatePassComputeStack-prod --require-approval never -c env=prod
+      - name: Run prod read-only HTTPS smoke check
+        run: |
+          PUBLIC_URL=$(aws cloudformation describe-stacks --stack-name LatePassComputeStack-prod --query "Stacks[0].Outputs[?OutputKey=='PublicHttpsUrl'].OutputValue" --output text)
+          echo "Deployed prod HTTPS URL: ${PUBLIC_URL}"
+          curl -fsS "${PUBLIC_URL}/health"
+          curl -fsS "${PUBLIC_URL}/api/passes/verify/LP-0000000000000000"

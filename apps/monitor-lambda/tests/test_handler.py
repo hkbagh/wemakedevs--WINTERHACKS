@@ -107,8 +107,87 @@ class MonitorLambdaTest(unittest.TestCase):
         self.assertEqual(res["journeysScanned"], 2)
         self.assertEqual(res["alertsSkipped"], 1)
         self.assertEqual(res["alertsSent"], 1)
+        self.assertEqual(res["alertsFailed"], 0)
         sns.publish.assert_called_once()
         ddb.put_item.assert_called_once()
+
+    def test_backend_trigger_fetches_secret_from_secrets_manager_and_caches(self):
+        monitor_handler._SECRET_CACHE.clear()
+        sm = MagicMock()
+        sm.get_secret_value.return_value = {"SecretString": "sm-secret-value-123456789012"}
+        boto3_stub = MagicMock()
+        boto3_stub.client.return_value = sm
+        captured = []
+
+        def fake_urlopen(req, timeout=10):
+            captured.append(req.get_header("X-monitor-secret"))
+            return FakeHttpResponse(200, {"journeysEvaluated": 1, "alertsSent": 0, "alertsSkipped": 1})
+
+        with patch.dict(
+            os.environ,
+            {
+                "MONITOR_MODE": "backend_trigger",
+                "BACKEND_BASE_URL": "https://d111111abcdef8.cloudfront.net",
+                "MONITOR_TRIGGER_SECRET": "",
+                "MONITOR_TRIGGER_SECRET_ARN": "arn:aws:secretsmanager:ap-south-1:123456789012:secret:monitor",
+            },
+            clear=False,
+        ), patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            monitor_handler.lambda_handler({}, None, boto3_module=boto3_stub)
+            monitor_handler.lambda_handler({}, None, boto3_module=boto3_stub)
+
+        self.assertEqual(captured, ["sm-secret-value-123456789012", "sm-secret-value-123456789012"])
+        sm.get_secret_value.assert_called_once()
+
+    def test_direct_dynamodb_paginates_and_records_failed_sns_without_crashing(self):
+        ddb = MagicMock()
+        sns = MagicMock()
+        ddb.scan.side_effect = [
+            {
+                "Items": [
+                    {
+                        "journeyId": {"S": "J-1"},
+                        "origin": {"S": "Sambalpur"},
+                        "transferStation": {"S": "Delhi"},
+                        "destination": {"S": "Jaipur"},
+                        "currentRiskStatus": {"S": "HIGH_RISK"},
+                    }
+                ],
+                "LastEvaluatedKey": {"journeyId": {"S": "J-1"}},
+            },
+            {
+                "Items": [
+                    {
+                        "journeyId": {"S": "J-2"},
+                        "origin": {"S": "Kolkata"},
+                        "transferStation": {"S": "Delhi"},
+                        "destination": {"S": "Lucknow"},
+                        "currentRiskStatus": {"S": "MISSED"},
+                    }
+                ]
+            },
+        ]
+        ddb.get_item.return_value = {"Item": {}}
+        sns.publish.side_effect = [RuntimeError("SNS unavailable"), None]
+
+        boto3_stub = MagicMock()
+        boto3_stub.client.side_effect = lambda svc, **kw: ddb if svc == "dynamodb" else sns
+
+        with patch.dict(
+            os.environ,
+            {
+                "MONITOR_MODE": "direct_dynamodb",
+                "SNS_TOPIC_ARN": "arn:aws:sns:ap-south-1:123456789012:latepass-alerts",
+            },
+            clear=False,
+        ):
+            res = monitor_handler.lambda_handler({}, None, boto3_module=boto3_stub)
+
+        self.assertEqual(res["journeysScanned"], 2)
+        self.assertEqual(res["alertsFailed"], 1)
+        self.assertEqual(res["alertsSent"], 1)
+        self.assertEqual(ddb.scan.call_count, 2)
+        self.assertEqual(ddb.put_item.call_count, 2)
 
 
 if __name__ == "__main__":

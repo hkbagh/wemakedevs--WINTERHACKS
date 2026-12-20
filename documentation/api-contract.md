@@ -1,6 +1,6 @@
 # API Contract — Late Pass
 
-**Status:** Draft Specification (derived from [Late_Pass_Project_Plan_Proposal.md](./Late_Pass_Project_Plan_Proposal.md))  
+**Status:** Implemented (V1, aligned with `backend/` controllers & DTOs)  
 **Base Path:** `/api`
 
 ## 1. Conventions
@@ -54,7 +54,7 @@
 
 | Method | Path | Purpose | Rate Limit / Auth |
 |---|---|---|---|
-| `POST` | `/api/journeys` | Create a 2-leg connecting journey | Guest-capable (validated) |
+| `POST` | `/api/journeys` | Create a 2-leg connecting journey | Guest-capable (validated, rate-limited) |
 | `GET` | `/api/journeys/{id}` | Retrieve journey details and latest computed state | Public/session-scoped by ID |
 | `GET` | `/api/journeys/{id}/risk` | Calculate current connection risk (supports simulation state) | Standard |
 | `GET` | `/api/journeys/{id}/alternatives` | Retrieve next suitable train/bus alternatives from transfer station | Standard |
@@ -71,10 +71,52 @@
 #### `GET /api/journeys/{id}/risk` — Key Response Fields
 - `journeyId`, `status` (`SAFE` | `WARNING` | `HIGH_RISK` | `MISSED` | `UNKNOWN`)
 - `usableBufferMinutes`, `expectedDelayMinutes`, `remainingBufferMinutes`
+- `effectiveTransferMinutes`, `weatherDelayMinutes`, `stalenessBufferMinutes`, `effectiveRemainingBufferMinutes`
+- `confidencePercent` (`0–100`), `riskScore` (`0–100`)
+- `factors[]`: `{ name, impactMinutes, severity, detail }`
 - `scheduledArrival`, `expectedArrival`, `connectingDeparture`, `transferTimeMinutes`
 - `explanation`: human-readable calculation summary
 - `dataFreshness`: `"FRESH"` | `"AGING"` | `"STALE"` | `"MISSING"`
-- `source`, `sourceUpdatedAt`, `simulation`
+- `source`, `sourceUpdatedAt`, `simulation`, `train`, `weather`
+
+#### `GET /api/journeys/{id}/risk` — Example Multi-Factor Payload
+```json
+{
+  "journeyId": "J-56175b4b",
+  "status": "HIGH_RISK",
+  "usableBufferMinutes": 25,
+  "expectedDelayMinutes": 10,
+  "remainingBufferMinutes": 15,
+  "effectiveTransferMinutes": 23,
+  "weatherDelayMinutes": 0,
+  "stalenessBufferMinutes": 0,
+  "effectiveRemainingBufferMinutes": 7,
+  "confidencePercent": 95,
+  "riskScore": 68,
+  "factors": [
+    {
+      "name": "Reported delay",
+      "impactMinutes": 10,
+      "severity": "MEDIUM",
+      "detail": "Current arriving delay of 10 min."
+    },
+    {
+      "name": "Inter-modal transfer",
+      "impactMinutes": 5,
+      "severity": "MEDIUM",
+      "detail": "TRAIN → BUS hub transfer requires station exit & re-boarding (+5 min)."
+    },
+    {
+      "name": "Boarding cutoff",
+      "impactMinutes": 3,
+      "severity": "LOW",
+      "detail": "Minimum 3 min platform/gate boarding cutoff before departure."
+    }
+  ],
+  "dataFreshness": "FRESH",
+  "simulation": false
+}
+```
 
 #### `GET /api/journeys/{id}/alternatives` — Key Response Fields
 - `journeyId`, `transferStation`, `source`, `sourceUpdatedAt`, `simulation`
@@ -87,8 +129,10 @@
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/trains/{number}/status` | Retrieve scheduled/expected arrival, delay, last station, `source`, `sourceUpdatedAt`, `simulation` |
+| `GET` | `/api/trains/{number}/status` | Retrieve train delay, status, `source` (`RailCore Live API` when configured or `Demo railway dataset`), `sourceType` (`LIVE`\|`SAMPLE`), `sourceUpdatedAt`, `simulation` |
 | `GET` | `/api/weather` | Query Open-Meteo (`latitude`, `longitude`) for `visibility`, `temperature_2m`, `relative_humidity_2m`, forecast timestamp, and model/forecast attribution |
+| `GET` | `/api/locations/search` | Search Indian railway hubs (code, name, alias, fuzzy typo match) + Open-Meteo geocoding fallback (`q`, `limit`) |
+| `GET` | `/api/locations/route` | Resolve `origin`, `transfer`, `destination` coordinates (accepts optional `firstMode` & `connectingMode`), corridor distances (`firstLegDistanceKm`, `connectingLegDistanceKm`, `totalDistanceKm`), multi-vertex geometries (`firstLegPath`, `connectingLegPath`), intermediate `waypoints`, and `geometrySource` (`OSRM_RAIL_CORRIDOR`, `OSRM_CORRIDOR`, `CURATED_RAIL_CORRIDOR`, `GEODESIC_INTERPOLATED`, `UNRESOLVED`) |
 
 ---
 
@@ -96,7 +140,7 @@
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/simulation/fog` | Enable or disable controlled heavy-fog simulation scenario |
+| `POST` | `/api/simulation/fog` | Enable or disable controlled heavy-fog simulation scenario (rate-limited) |
 
 #### `POST /api/simulation/fog` — Request Body
 ```json

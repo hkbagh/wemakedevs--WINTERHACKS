@@ -23,6 +23,9 @@ export function playAlertChime(): void {
       osc.start(now + idx * 0.14);
       osc.stop(now + idx * 0.14 + 0.19);
     });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 500);
   } catch {
     // Audio playback is strictly optional.
   }

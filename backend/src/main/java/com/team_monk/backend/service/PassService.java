@@ -63,7 +63,11 @@ public class PassService {
     private static String resolveSigningSecret(AppProperties.Pass passConfig) {
         String configured = passConfig.signingSecret();
         if (configured != null && !configured.isBlank()) {
-            return configured;
+            String trimmed = configured.trim();
+            if (passConfig.requireExplicitSecret() && trimmed.length() < 32) {
+                throw new IllegalStateException("PASS_SIGNING_SECRET must be at least 32 characters when pass.require-explicit-secret is true");
+            }
+            return trimmed;
         }
         if (passConfig.requireExplicitSecret()) {
             throw new IllegalStateException("PASS_SIGNING_SECRET must be set when pass.require-explicit-secret is true");
@@ -77,11 +81,12 @@ public class PassService {
                 .orElseThrow(() -> ApiException.notFound("Journey not found: " + request.journeyId()));
 
         // Delay and attribution always come from server-side assessment, never client claims.
-        RiskResponse risk = riskAssessment.assess(journey);
+        RiskResponse risk = riskAssessment.assessReadOnly(journey);
         TrainStatusResponse train = risk.train();
         if (train == null || !train.available() || train.delayMinutes() == null) {
             throw ApiException.unprocessable("A Late Pass requires available delay information for the first service.");
         }
+        int reportedDelay = Math.max(0, train.delayMinutes());
 
         String reason = request.reason() != null && !request.reason().isBlank()
                 ? request.reason().trim()
@@ -95,7 +100,7 @@ public class PassService {
                 journey.destination(),
                 journey.firstLeg().serviceNumber(),
                 journey.transferStation(),
-                train.delayMinutes(),
+                reportedDelay,
                 reason,
                 train.source(),
                 train.sourceType(),

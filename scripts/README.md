@@ -1,3 +1,4 @@
 # `scripts` — Automation & Demo Helpers
 
-Planned local development, sample-data seeding, and end-to-end demo verification scripts.
+- `create-dynamodb-tables.sh` — Creates the four Late Pass DynamoDB tables locally (DynamoDB Local) or in AWS via AWS CLI.
+- `verify-local-e2e.sh` — Runs an end-to-end HTTP smoke check (`Sambalpur → Delhi → Jaipur`) against `BASE_URL` (default `http://localhost:8080`).

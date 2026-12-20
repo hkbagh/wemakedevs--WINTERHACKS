@@ -1,6 +1,6 @@
 # Spec: Late Pass — V1
 
-**Status:** Implemented (V1 local & AWS CDK stacks built; live AWS deployment & IAM validation pending CLI run)  
+**Status:** Implemented & Audited (V1 local with RailCore live API + shadcn/ui; AWS CDK stacks synthesized & IAM-validated; AWS deploy pending account bootstrap)  
 **Source:** [Late_Pass_Project_Plan_Proposal.md](../Late_Pass_Project_Plan_Proposal.md)
 
 ## Objective
@@ -18,16 +18,16 @@ Help passengers travelling on 2-leg connecting train/bus journeys identify misse
 
 ## Tech Stack
 
-- **Frontend (`apps/web`):** React 19, Vite 6, TypeScript, Tailwind CSS v4, React Router, Lucide React, `qrcode`, `jspdf`.
-- **Backend (`backend`):** Java 21, Spring Boot `4.2.1` (WebMVC, Validation, Springdoc OpenAPI `3.3.0`), AWS SDK v2 (`dynamodb`, `sns`, `url-connection-client`), Maven, JUnit 5.
-- **Cloud & Background Jobs (`apps/monitor-lambda`, `infra`):** Amazon DynamoDB (4 tables), CloudFront + S3 OAC, ECS Fargate ALB, Secrets Manager, AWS Lambda (Python 3.12), Amazon EventBridge Scheduler, Amazon SNS, IAM, CloudWatch.
-- **External APIs:** Open-Meteo forecast API (`visibility`, `temperature_2m`, `relative_humidity_2m`, `weather_code`), optional live railway API with clearly labelled demo JSON dataset fallback.
+- **Frontend (`apps/web`):** React 19, Vite 6, TypeScript, Tailwind CSS v4, shadcn/ui (Radix UI primitives), React Router, Lucide React, `qrcode`, `jspdf` (`^4.2.1`).
+- **Backend (`backend`):** Java 21, Spring Boot `4.2.1` (WebMVC, Validation, Springdoc OpenAPI `3.3.0` disabled in `aws`), AWS SDK v2 (`dynamodb`, `sns`, `url-connection-client`), Maven, JUnit 5.
+- **Cloud & Background Jobs (`apps/monitor-lambda`, `infra`):** Environment-scoped Amazon DynamoDB (4 tables), CloudFront + S3 OAC, ECS Fargate ALB (circuit breaker + autoscaling), Secrets Manager, AWS Lambda (Python 3.12), Amazon EventBridge Scheduler, Amazon SNS, IAM, CloudWatch.
+- **External APIs:** Open-Meteo forecast API (`visibility`, `temperature_2m`, `relative_humidity_2m`, `weather_code`), RailCore Live API (`https://ir.railcore.tech/v1/trains/{number}/live?date={date}`) with clearly labelled demo JSON dataset fallback.
 
 ## Commands
 
-- **Frontend (`apps/web/`):** `npm run dev` | `npm run typecheck` | `npm run build`
-- **Backend (`backend/`):** `./mvnw test` | `./mvnw package` | `./mvnw spring-boot:run`
-- **Lambda & CDK Tests:** `python3 -m unittest discover -s apps/monitor-lambda/tests` | `python3 -m unittest discover -s infra/tests`
+- **Frontend (`apps/web/`):** `npm run dev` | `npm run typecheck` | `npm run build` | `npm audit --audit-level=high`
+- **Backend (`backend/`):** `./mvnw -B test` | `./mvnw -B package -DskipTests` | `./mvnw spring-boot:run`
+- **Lambda & CDK Tests:** `python3 -m unittest discover -s apps/monitor-lambda/tests` | `python3 -m unittest discover -s infra/tests` | `cdk synth --strict -c env=dev|prod`
 - **Local AWS DynamoDB Stack:** `docker compose -f docker-compose.aws-local.yml up --build`
 - **End-to-End Smoke Test:** `BASE_URL=http://localhost:8080 ./scripts/verify-local-e2e.sh`
 
@@ -77,6 +77,6 @@ Help passengers travelling on 2-leg connecting train/bus journeys identify misse
 
 ## Resolved Decisions
 
-1. Backend uses Java 21 + Spring Boot `4.2.1` in `backend/`; frontend uses React 19 + Vite + TypeScript + Tailwind CSS v4 in `apps/web/`.
-2. Persistence supports `memory` mode locally and `dynamodb` mode (`LatePassJourneys`, `LatePassJourneyUpdates`, `LatePassPasses`, `LatePassNotificationState`) for AWS/Docker.
-3. Public HTTPS hosting is defined in `infra/` via CloudFront + S3 OAC (frontend) + ECS Fargate ALB (`/api/*`, `/health`) so phone QR scanning works over HTTPS.
+1. Backend uses Java 21 + Spring Boot `4.2.1` in `backend/`; frontend uses React 19 + Vite 6 + TypeScript + Tailwind CSS v4 + shadcn/ui in `apps/web/`.
+2. Persistence supports `memory` mode locally and `dynamodb` mode with environment-scoped tables (`LatePassJourneys-<env>`, `LatePassJourneyUpdates-<env>`, `LatePassPasses-<env>`, `LatePassNotificationState-<env>`) for AWS.
+3. Public HTTPS hosting is defined in `infra/` via CloudFront + S3 OAC (frontend) + ECS Fargate ALB (`/api/*`, `/health`), with `MonitorLambda` running `backend_trigger` mode over HTTPS via `MONITOR_TRIGGER_SECRET_ARN`.

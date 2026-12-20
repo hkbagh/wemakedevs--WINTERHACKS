@@ -28,7 +28,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "app.monitor.secret=test-monitor-secret-123",
-        "app.pass.signing-secret=test-signing-secret-for-flow-tests"
+        "app.pass.signing-secret=test-signing-secret-for-flow-tests",
+        "app.railway.live-url=",
+        "app.railway.api-key="
 })
 @AutoConfigureMockMvc
 class LatePassFlowTest {
@@ -152,10 +154,10 @@ class LatePassFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.verificationStatus").value("INVALID"));
 
-        // 6. Journey History contains recorded snapshots
+        // 6. Journey History contains 2 snapshots (baseline risk + fog simulation; alternatives/passes do not duplicate)
         mockMvc.perform(get("/api/journeys/{id}/history", journeyId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.updates.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(3)));
+                .andExpect(jsonPath("$.updates.length()").value(2));
 
         // 7. Scheduled Monitor Endpoint Guard & Execution
         mockMvc.perform(post("/api/internal/monitor/run"))
@@ -166,6 +168,10 @@ class LatePassFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.journeysEvaluated").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
                 .andExpect(jsonPath("$.alertsSkipped").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+        mockMvc.perform(get("/api/journeys/{id}/history", journeyId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updates.length()").value(3));
 
         assertThat(passId).startsWith("LP-");
     }

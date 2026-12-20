@@ -28,9 +28,17 @@ Tracking discrete tasks mapped to [capability-map.md](../spec/capability-map.md)
 
 ## 4. Frontend, UI/UX & Cloud Hosting (`apps/web/`, `infra/`)
 - [x] Build React + Vite frontend under `apps/web/` (Planner, Risk Dashboard, Fog Toggle, Alternatives, PDF/QR Modal, WhatsApp Share, `/verify/:passId`)
-- [x] Upgrade UI/UX (live transfer margin preview, `ConnectionTimeline`, fog severity presets, optional alert chime, recent journeys history, mobile cards, accessibility focus/keyboard polish)
-- [x] Add CloudFront + S3 OAC HTTPS distribution & local `docker-compose.aws-local.yml`
-- [x] Document CI/CD pipeline architecture and GitHub Actions + AWS OIDC setup steps (`documentation/cicd-pipeline-plan.md`)
-- [ ] Configure `.github/workflows/` CI/CD files and AWS OIDC role per `documentation/cicd-pipeline-plan.md`
-- [ ] Run `cdk synth --strict`, validate synthesized IAM policies with Access Analyzer, and deploy stacks to AWS
+- [x] Upgrade to shadcn/ui (Radix UI + Tailwind v4), simplify UX (`documentation/ui-ux-plan.md`), split routes via `React.lazy`, add custom hooks (`AbortController`) & `jspdf ^4.2.1` (`0` npm audit vulns)
+- [x] Wire RailCore Live API (`SampleTrainStatusProvider` + `.env` `spring.config.import`) and verify live local run (`localhost:8080` + `localhost:5173`)
+- [x] Add CloudFront + S3 OAC HTTPS distribution, environment-scoped DynamoDB tables (`*-dev`/`*-prod`), `DeploymentCircuitBreaker`, autoscaling & local `docker-compose.aws-local.yml`
+- [x] Document CI/CD pipeline (`documentation/cicd-pipeline-plan.md`) and AWS deployment runbook (`documentation/aws-deployment-plan.md`)
+- [x] Configure `.github/workflows/` CI/CD files (`ci.yml`, `deploy.yml`)
+- [x] Run `cdk synth --strict` (`dev` & `prod`) and validate all synthesized IAM policies via `aws accessanalyzer validate-policy` (`0` errors/security warnings)
+- [ ] Bootstrap AWS account (`cdk bootstrap aws://549786922431/ap-south-1`), configure GitHub OIDC role, and deploy stacks to AWS
 - [ ] Run live end-to-end demo rehearsal against deployed HTTPS endpoint and phone QR scan
+
+## 5. Intelligent Routing, Multi-Factor Risk Engine & Diátaxis Documentation (`backend/`, `apps/web/`, `documentation/`)
+- [x] Implement intelligent station/city lookup (`JsonStationDirectory`, `OpenMeteoGeocodingProvider`, `LocationSearchService`, `LocationCombobox`)
+- [x] Implement multi-vertex route rendering (`OsrmRouteGeometryProvider`, `rail-corridors.json`, `RouteMapCard` with Carto Voyager tiles, corridor casings, waypoints & legend)
+- [x] Upgrade `RiskEngine`, `RiskAssessmentService`, and `RiskSummaryCard` with transfer friction, weather/fog hazards, feed-drift buffers, `confidencePercent`, `riskScore`, and `factors[]`
+- [x] Author full Diátaxis documentation suite including `documentation/how-it-works.md`, tutorials, provider how-to guides, and formula references

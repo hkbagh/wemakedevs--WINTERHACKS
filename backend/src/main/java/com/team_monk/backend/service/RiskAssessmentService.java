@@ -10,6 +10,7 @@ import com.team_monk.backend.domain.model.WeatherSnapshot;
 import com.team_monk.backend.domain.risk.RiskEngine;
 import com.team_monk.backend.domain.risk.RiskInput;
 import com.team_monk.backend.domain.risk.RiskResult;
+import com.team_monk.backend.dto.LatePassDtos.RiskFactorResponse;
 import com.team_monk.backend.dto.LatePassDtos.RiskResponse;
 import com.team_monk.backend.dto.LatePassDtos.TrainStatusResponse;
 import com.team_monk.backend.dto.LatePassDtos.WeatherResponse;
@@ -62,20 +63,9 @@ public class RiskAssessmentService {
 
     public AssessmentOutcome assessAndRecord(Journey journey) {
         OffsetDateTime now = OffsetDateTime.now(clock);
-        TrainStatusSnapshot train = journey.simulationEnabled()
-                ? trainStatusProvider.getSimulatedFogStatus(journey.firstLeg().serviceNumber(), journey.simulatedDelayMinutes())
-                : trainStatusProvider.getStatus(journey.firstLeg().serviceNumber());
-
+        TrainStatusSnapshot train = fetchTrain(journey);
         WeatherSnapshot weather = resolveWeather(journey, now);
-
-        RiskResult risk = riskEngine.evaluate(new RiskInput(
-                journey.firstLeg().scheduledTime(),
-                journey.connectingLeg().scheduledTime(),
-                journey.transferTimeMinutes(),
-                train.available() ? train.delayMinutes() : null,
-                train.updatedAt(),
-                now
-        ));
+        RiskResult risk = evaluateRisk(journey, train, weather, now);
 
         RiskStatus previousStatus = journey.currentRiskStatus();
         Journey updatedJourney = journey.withRiskStatus(risk.status(), now);
@@ -105,6 +95,44 @@ public class RiskAssessmentService {
 
     public RiskResponse assess(Journey journey) {
         return assessAndRecord(journey).risk();
+    }
+
+    /**
+     * Evaluates current connection risk without appending history or emitting notifications.
+     */
+    public RiskResponse assessReadOnly(Journey journey) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        TrainStatusSnapshot train = fetchTrain(journey);
+        WeatherSnapshot weather = resolveWeather(journey, now);
+        RiskResult risk = evaluateRisk(journey, train, weather, now);
+        return toRiskResponse(journey.withRiskStatus(risk.status(), now), risk, train, weather);
+    }
+
+    private TrainStatusSnapshot fetchTrain(Journey journey) {
+        return journey.simulationEnabled()
+                ? trainStatusProvider.getSimulatedFogStatus(journey.firstLeg().serviceNumber(), journey.simulatedDelayMinutes())
+                : trainStatusProvider.getStatus(journey.firstLeg().serviceNumber());
+    }
+
+    private RiskResult evaluateRisk(Journey journey, TrainStatusSnapshot train, WeatherSnapshot weather, OffsetDateTime now) {
+        return riskEngine.evaluate(new RiskInput(
+                journey.firstLeg().scheduledTime(),
+                journey.connectingLeg().scheduledTime(),
+                journey.transferTimeMinutes(),
+                train.available() ? train.delayMinutes() : null,
+                train.updatedAt(),
+                now,
+                journey.firstLeg().serviceType(),
+                journey.connectingLeg().serviceType(),
+                weather != null && weather.available() ? weather.visibilityMeters() : null,
+                weather != null && weather.available() ? weather.temperatureC() : null,
+                weather != null && weather.available() ? weather.relativeHumidityPct() : null,
+                weather != null && weather.available() ? weather.weatherCode() : null,
+                weather != null && weather.available(),
+                train.sourceType(),
+                journey.simulationEnabled() || train.simulated(),
+                true
+        ));
     }
 
     private WeatherSnapshot resolveWeather(Journey journey, OffsetDateTime now) {
@@ -162,6 +190,9 @@ public class RiskAssessmentService {
                 weather.updatedAt(),
                 weather.simulated()
         );
+        java.util.List<RiskFactorResponse> factorDtos = risk.factors().stream()
+                .map(f -> new RiskFactorResponse(f.name(), f.impactMinutes(), f.severity(), f.detail()))
+                .toList();
         return new RiskResponse(
                 journey.journeyId(),
                 risk.status(),
@@ -178,7 +209,14 @@ public class RiskAssessmentService {
                 train.updatedAt(),
                 journey.simulationEnabled() || train.simulated(),
                 trainDto,
-                weatherDto
+                weatherDto,
+                risk.effectiveTransferMinutes(),
+                risk.weatherDelayMinutes(),
+                risk.stalenessBufferMinutes(),
+                risk.effectiveRemainingBufferMinutes(),
+                risk.confidencePercent(),
+                risk.riskScore(),
+                factorDtos
         );
     }
 

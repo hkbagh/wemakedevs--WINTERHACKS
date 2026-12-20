@@ -113,7 +113,14 @@ public final class LatePassDtos {
             OffsetDateTime sourceUpdatedAt,
             boolean simulation,
             TrainStatusResponse train,
-            WeatherResponse weather
+            WeatherResponse weather,
+            int effectiveTransferMinutes,
+            int weatherDelayMinutes,
+            int stalenessBufferMinutes,
+            Long effectiveRemainingBufferMinutes,
+            int confidencePercent,
+            int riskScore,
+            List<RiskFactorResponse> factors
     ) {
     }
 
@@ -226,6 +233,62 @@ public final class LatePassDtos {
             int alertsSkipped,
             int alertsFailed,
             OffsetDateTime executedAt
+    ) {
+    }
+
+    public record LocationSuggestion(
+            String name,
+            String code,
+            String state,
+            double lat,
+            double lon,
+            String source
+    ) {
+    }
+
+    public record LocationSearchResponse(
+            String query,
+            List<LocationSuggestion> results
+    ) {
+    }
+
+    public record RouteLocationPoint(
+            String label,
+            String resolvedName,
+            String code,
+            String state,
+            double lat,
+            double lon,
+            boolean resolved,
+            String source
+    ) {
+    }
+
+    public record RouteCoordinate(double lat, double lon) {
+    }
+
+    public record RouteWaypoint(String name, double lat, double lon) {
+    }
+
+    public record RouteMapResponse(
+            RouteLocationPoint origin,
+            RouteLocationPoint transfer,
+            RouteLocationPoint destination,
+            Double firstLegDistanceKm,
+            Double connectingLegDistanceKm,
+            Double totalDistanceKm,
+            List<RouteCoordinate> firstLegPath,
+            List<RouteCoordinate> connectingLegPath,
+            List<RouteWaypoint> waypoints,
+            String geometrySource
+    ) {
+    }
+
+    public record RiskFactorResponse(
+            String name,
+            int impactMinutes,
+            String severity,
+            String detail
     ) {
     }
 }
