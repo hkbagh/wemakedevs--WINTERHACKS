@@ -103,7 +103,8 @@ export function useJourneyDashboard(journeyId: string | undefined) {
   }, []);
 
   useEffect(() => {
-    if (!journeyId) {
+    if (!journeyId || journeyId === 'undefined') {
+      setError('Invalid journey ID. Please start a new connection check.');
       setLoading(false);
       return;
     }

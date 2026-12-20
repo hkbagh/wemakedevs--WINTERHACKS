@@ -16,13 +16,17 @@ export function loadRecentJourneys(): RecentJourneyEntry[] {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as RecentJourneyEntry[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as RecentJourneyEntry[]).filter(
+      (item) => typeof item?.journeyId === 'string' && item.journeyId.trim() !== '' && item.journeyId !== 'undefined'
+    );
   } catch {
     return [];
   }
 }
 
 export function saveRecentJourney(entry: RecentJourneyEntry): void {
+  if (!entry?.journeyId || entry.journeyId === 'undefined') return;
   try {
     const existing = loadRecentJourneys().filter((item) => item.journeyId !== entry.journeyId);
     const next = [entry, ...existing].slice(0, MAX_RECENT);

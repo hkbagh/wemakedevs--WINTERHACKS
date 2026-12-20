@@ -48,7 +48,7 @@ export function DashboardPage() {
     return <DashboardSkeleton />;
   }
 
-  if (!journey || !risk) {
+  if (!journey?.firstLeg || !journey?.connectingLeg || !risk?.weather || !risk?.train) {
     return (
       <main id="main-content" className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
         <Alert variant="destructive" className="p-6">
@@ -130,7 +130,7 @@ export function DashboardPage() {
             route={routeMap}
             riskStatus={risk.status}
             simulation={risk.simulation}
-            visibilityMeters={risk.weather.visibilityMeters}
+            visibilityMeters={risk.weather?.visibilityMeters ?? null}
           />
         </Suspense>
       ) : null}

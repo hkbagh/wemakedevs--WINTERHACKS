@@ -161,6 +161,10 @@ export function PlannerPage() {
         },
         transferTimeMinutes: Number.isFinite(targetForm.transferTimeMinutes) ? targetForm.transferTimeMinutes : 0,
       });
+      if (!created?.journeyId || created.journeyId === 'undefined') {
+        setError('Unable to create journey. Please try again.');
+        return;
+      }
       navigate(`/journey/${created.journeyId}`);
     } catch (err) {
       if (err instanceof ApiClientError) {

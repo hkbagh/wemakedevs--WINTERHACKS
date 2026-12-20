@@ -41,9 +41,22 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   let parsed: Record<string, unknown> = {};
   if (text) {
     try {
-      parsed = JSON.parse(text) as Record<string, unknown>;
-    } catch {
-      parsed = {};
+      const candidate = JSON.parse(text);
+      if (candidate && typeof candidate === 'object') {
+        parsed = candidate as Record<string, unknown>;
+      } else {
+        throw new ApiClientError(res.status, 'INVALID_RESPONSE', 'Unexpected response format from server.');
+      }
+    } catch (err) {
+      if (err instanceof ApiClientError) throw err;
+      if (!res.ok) {
+        throw new ApiClientError(res.status, `HTTP_${res.status}`, `Request failed (HTTP ${res.status})`);
+      }
+      throw new ApiClientError(
+        res.status,
+        'INVALID_RESPONSE',
+        'Server returned a non-JSON response. Please refresh and try again.'
+      );
     }
   }
 

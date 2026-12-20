@@ -174,6 +174,22 @@ class LatePassComputeStack(cdk.Stack):
             origin_request_policy=cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
         )
 
+        spa_rewrite_fn = cloudfront.Function(
+            self,
+            "SpaRouteRewriteFunction",
+            code=cloudfront.FunctionCode.from_inline(
+                "function handler(event) {\n"
+                "  var req = event.request;\n"
+                "  var uri = req.uri;\n"
+                "  if (uri !== '/' && uri.indexOf('.') === -1) {\n"
+                "    req.uri = '/index.html';\n"
+                "  }\n"
+                "  return req;\n"
+                "}\n"
+            ),
+            runtime=cloudfront.FunctionRuntime.JS_2_0,
+        )
+
         distribution = cloudfront.Distribution(
             self,
             "LatePassDistribution",
@@ -182,25 +198,17 @@ class LatePassComputeStack(cdk.Stack):
                 origin=origins.S3BucketOrigin.with_origin_access_control(web_bucket),
                 viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
                 response_headers_policy=cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+                function_associations=[
+                    cloudfront.FunctionAssociation(
+                        function=spa_rewrite_fn,
+                        event_type=cloudfront.FunctionEventType.VIEWER_REQUEST,
+                    )
+                ],
             ),
             additional_behaviors={
                 "/api/*": api_behavior,
                 "/health": api_behavior,
             },
-            error_responses=[
-                cloudfront.ErrorResponse(
-                    http_status=403,
-                    response_http_status=200,
-                    response_page_path="/index.html",
-                    ttl=cdk.Duration.minutes(1),
-                ),
-                cloudfront.ErrorResponse(
-                    http_status=404,
-                    response_http_status=200,
-                    response_page_path="/index.html",
-                    ttl=cdk.Duration.minutes(1),
-                ),
-            ],
         )
 
         if web_dist_dir.exists():
