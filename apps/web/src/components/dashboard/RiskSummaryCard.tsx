@@ -28,6 +28,33 @@ function verdictHeadline(status: RiskStatus): string {
   }
 }
 
+function customerGuidance(status: RiskStatus): string {
+  switch (status) {
+    case 'SAFE':
+      return 'Your buffer looks comfortable. Still aim to reach the platform a few minutes early.';
+    case 'WARNING':
+      return 'Your margin is tight. Keep an eye on updates and review backup options below.';
+    case 'HIGH_RISK':
+      return 'You are likely to miss this transfer. Check next trains & buses below or save a Late Pass.';
+    case 'MISSED':
+      return 'Current estimates arrive after departure. Pick an alternative below and generate a Late Pass.';
+    case 'UNKNOWN':
+      return 'Live status is unavailable or outdated. Verify directly with the operator before travelling.';
+  }
+}
+
+function confidenceLabel(score: number): string {
+  if (score >= 80) return `High confidence · ${score}%`;
+  if (score >= 55) return `Medium confidence · ${score}%`;
+  return `Low confidence · ${score}%`;
+}
+
+function riskBandLabel(score: number): string {
+  if (score >= 65) return `High · ${score}/100`;
+  if (score >= 35) return `Moderate · ${score}/100`;
+  return `Low · ${score}/100`;
+}
+
 export function RiskSummaryCard({ risk, refreshing, onRefresh }: RiskSummaryCardProps) {
   const atRisk = risk.status === 'HIGH_RISK' || risk.status === 'MISSED' || risk.status === 'WARNING';
   const netMargin = risk.effectiveRemainingBufferMinutes ?? risk.remainingBufferMinutes;
@@ -48,7 +75,7 @@ export function RiskSummaryCard({ risk, refreshing, onRefresh }: RiskSummaryCard
               </Badge>
             ) : null}
             <Badge variant="outline" className="font-mono text-[10px]">
-              Confidence {risk.confidencePercent}%
+              {confidenceLabel(risk.confidencePercent)}
             </Badge>
           </div>
           <div className="flex items-center gap-3">
@@ -68,7 +95,8 @@ export function RiskSummaryCard({ risk, refreshing, onRefresh }: RiskSummaryCard
         </div>
 
         <h2 className="mt-3 text-xl font-bold tracking-tight text-foreground">{verdictHeadline(risk.status)}</h2>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{risk.explanation}</p>
+        <p className="mt-1 text-sm font-medium text-foreground/85">{customerGuidance(risk.status)}</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{risk.explanation}</p>
 
         <ConnectionTimeline risk={risk} />
 
@@ -76,13 +104,13 @@ export function RiskSummaryCard({ risk, refreshing, onRefresh }: RiskSummaryCard
 
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div>
-            <p className="text-xs text-muted-foreground">Effective transfer</p>
+            <p className="text-xs text-muted-foreground">Transfer time needed</p>
             <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
               {risk.effectiveTransferMinutes || risk.transferTimeMinutes} min
             </p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Estimated delay</p>
+            <p className="text-xs text-muted-foreground">Total expected delay</p>
             <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
               {totalEstimatedDelay === null
                 ? '—'
@@ -92,19 +120,23 @@ export function RiskSummaryCard({ risk, refreshing, onRefresh }: RiskSummaryCard
             </p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Net margin</p>
+            <p className="text-xs text-muted-foreground">Time to spare</p>
             <p
               className={`mt-0.5 font-mono text-lg font-semibold tabular-nums ${
                 netMargin === null ? 'text-muted-foreground' : netMargin < 10 ? 'text-rose-700' : 'text-teal-700'
               }`}
             >
-              {netMargin !== null ? `${netMargin} min` : 'Unknown'}
+              {netMargin === null
+                ? 'Unknown'
+                : netMargin >= 0
+                  ? `${netMargin} min spare`
+                  : `${Math.abs(netMargin)} min short`}
             </p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Risk index</p>
-            <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
-              {risk.riskScore}/100
+            <p className="text-xs text-muted-foreground">Risk level</p>
+            <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground">
+              {riskBandLabel(risk.riskScore)}
             </p>
           </div>
         </div>

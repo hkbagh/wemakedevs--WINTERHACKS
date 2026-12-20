@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
+import { Clock, ShieldCheck, TrainFront } from 'lucide-react';
 import { Button } from './ui/button';
 
 export function Navbar() {
@@ -19,13 +19,14 @@ export function Navbar() {
             to="/"
             className="flex min-w-0 items-center gap-2.5 rounded-lg text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-2xs ring-1 ring-border/40">
-              <img
-                src="/logo.jpeg"
-                alt=""
+            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+              <TrainFront className="h-5 w-5" aria-hidden="true" />
+              <span
+                className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-slate-950 ring-2 ring-card"
                 aria-hidden="true"
-                className="h-full w-full scale-[1.06] object-cover"
-              />
+              >
+                <Clock className="h-2.5 w-2.5 stroke-[2.75]" />
+              </span>
             </span>
             <div className="min-w-0">
               <span className="block truncate text-base font-bold leading-tight tracking-tight">Late Pass</span>

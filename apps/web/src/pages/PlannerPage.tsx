@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Clock, History, Route, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, ArrowRight, Clock, History, Route, Sparkles, Trash2 } from 'lucide-react';
 import { LocationCombobox } from '../components/LocationCombobox';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge, type BadgeProps } from '../components/ui/badge';
@@ -206,8 +206,15 @@ export function PlannerPage() {
             Will you make your connection?
           </h1>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-            Check live delays and weather at your transfer station, see backup options, and create a QR Late Pass.
+            Check live delays and transfer weather in seconds, compare backup trains or buses, and download a QR Late Pass.
           </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 font-medium text-foreground">1. Pick route &amp; times</span>
+            <span aria-hidden="true">→</span>
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 font-medium text-foreground">2. Check risk &amp; map</span>
+            <span aria-hidden="true">→</span>
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 font-medium text-foreground">3. Save QR pass</span>
+          </div>
         </div>
 
         <Button
@@ -225,7 +232,7 @@ export function PlannerPage() {
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-6 pt-6">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">Presets:</span>
+              <span className="text-xs font-medium text-muted-foreground">Quick routes:</span>
               {PRESETS.map((preset) => {
                 const active = form.id === preset.id;
                 return (
@@ -245,9 +252,9 @@ export function PlannerPage() {
               })}
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-[1fr_auto_1fr_1fr] sm:items-end">
               <div className="space-y-1.5">
-                <Label htmlFor="origin">From</Label>
+                <Label htmlFor="origin">Starting from</Label>
                 <LocationCombobox
                   id="origin"
                   name="origin"
@@ -258,8 +265,27 @@ export function PlannerPage() {
                 />
               </div>
 
+              <div className="flex justify-center sm:pb-0.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title="Swap start and destination"
+                  aria-label="Swap starting point and destination"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      origin: prev.destination,
+                      destination: prev.origin,
+                    }))
+                  }
+                >
+                  <ArrowLeftRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                </Button>
+              </div>
+
               <div className="space-y-1.5">
-                <Label htmlFor="transferStation">Transfer at</Label>
+                <Label htmlFor="transferStation">Change-over hub</Label>
                 <LocationCombobox
                   id="transferStation"
                   name="transferStation"
@@ -271,7 +297,7 @@ export function PlannerPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="destination">To</Label>
+                <Label htmlFor="destination">Going to</Label>
                 <LocationCombobox
                   id="destination"
                   name="destination"
@@ -322,7 +348,7 @@ export function PlannerPage() {
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="scheduledArrival">Scheduled arrival (IST)</Label>
+                  <Label htmlFor="scheduledArrival">Arrival time (IST)</Label>
                   <Input
                     id="scheduledArrival"
                     name="scheduledArrival"
@@ -371,7 +397,7 @@ export function PlannerPage() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-[1fr_130px]">
                   <div className="space-y-1.5">
-                    <Label htmlFor="scheduledDeparture">Scheduled departure (IST)</Label>
+                    <Label htmlFor="scheduledDeparture">Departure time (IST)</Label>
                     <Input
                       id="scheduledDeparture"
                       name="scheduledDeparture"
@@ -383,7 +409,7 @@ export function PlannerPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="transferTimeMinutes">Walk time (min)</Label>
+                    <Label htmlFor="transferTimeMinutes">Transfer walk (min)</Label>
                     <Input
                       id="transferTimeMinutes"
                       name="transferTimeMinutes"
@@ -446,7 +472,7 @@ export function PlannerPage() {
               )}
 
               <Button type="submit" size="lg" disabled={submitting}>
-                {submitting ? 'Checking…' : 'Check connection'}
+                {submitting ? 'Checking…' : 'Check my connection'}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>

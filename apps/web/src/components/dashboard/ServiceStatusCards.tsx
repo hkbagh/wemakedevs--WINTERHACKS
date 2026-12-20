@@ -20,7 +20,7 @@ export function ServiceStatusCards({ train, weather }: ServiceStatusCardsProps) 
               <CardTitle className="text-sm">Arriving service</CardTitle>
             </div>
             <Badge variant={train.sourceType === 'LIVE' ? 'safe' : train.simulation ? 'fog' : 'secondary'}>
-              {train.sourceType}
+              {train.sourceType === 'LIVE' ? 'Live update' : train.simulation ? 'Demo fog' : 'Sample schedule'}
             </Badge>
           </div>
         </CardHeader>
